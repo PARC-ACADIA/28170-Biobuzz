@@ -36,11 +36,11 @@ public class MainTeleOp extends LinearOpMode {
     public void runOpMode() throws InterruptedException{
         //change this to set flywheel velocity
         speed = 3000; //in rpm
-        servo = hardwareMap.get(Servo.class, "Blocker");
+        //servo = hardwareMap.get(Servo.class, "Blocker");
 
-        motor = new MotorEx(this.hardwareMap, "IntakeMotor", Motor.GoBILDA.RPM_1150);
-        RampMotor = new MotorEx(this.hardwareMap, "IntakeMotor2", Motor.GoBILDA.RPM_312);
-        CannonMotor = hardwareMap.get(DcMotorEx.class, "Cannon");
+       // motor = new MotorEx(this.hardwareMap, "IntakeMotor", Motor.GoBILDA.RPM_1150);
+       // RampMotor = new MotorEx(this.hardwareMap, "IntakeMotor2", Motor.GoBILDA.RPM_312);
+       // CannonMotor = hardwareMap.get(DcMotorEx.class, "Cannon");
         double position = 0;
 
         gp1 = new GamepadEx(gamepad1);
@@ -49,7 +49,7 @@ public class MainTeleOp extends LinearOpMode {
         fr = new MotorEx(this.hardwareMap, "RFD", Motor.GoBILDA.RPM_312);
         bl = new MotorEx(this.hardwareMap, "LBD", Motor.GoBILDA.RPM_312);
         br = new MotorEx(this.hardwareMap, "RBD", Motor.GoBILDA.RPM_312);
-        fr.setInverted(true);
+        fl.setInverted(true);
         bl.setInverted(true);
         fl.setZeroPowerBehavior(MotorEx.ZeroPowerBehavior.BRAKE);
         fr.setZeroPowerBehavior(MotorEx.ZeroPowerBehavior.BRAKE);
@@ -60,18 +60,18 @@ public class MainTeleOp extends LinearOpMode {
         fr.setRunMode(Motor.RunMode.RawPower);
         bl.setRunMode(Motor.RunMode.RawPower);
         br.setRunMode(Motor.RunMode.RawPower);
-        CannonMotor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+       /* CannonMotor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
         CannonMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         CannonMotor.setDirection(DcMotorSimple.Direction.REVERSE);
-        CannonMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        CannonMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);*/
 
         waitForStart();
 
-        double Ticks = (speed/60)*28;
+
         while (opModeIsActive()) {
 
             gp1.readButtons();
-            if (gp1.getTrigger(GamepadKeys.Trigger.RIGHT_TRIGGER) > 0.1){
+          /*  if (gp1.getTrigger(GamepadKeys.Trigger.RIGHT_TRIGGER) > 0.1){
                 motor.set(-1);
             }
 
@@ -83,17 +83,17 @@ public class MainTeleOp extends LinearOpMode {
             else{
                 motor.stopMotor();
                 RampMotor.stopMotor();
-            }
+            }*/
   ;
             drive(0);
 
-            if (gp1.isDown(GamepadKeys.Button.LEFT_BUMPER)) {
-                CannonMotor.setVelocity(Ticks);
+           /* if (gp1.isDown(GamepadKeys.Button.LEFT_BUMPER)) {
+                CannonMotor.setPower(1);
                 //rotations per minute times 360 degrees per rotation times 1/60 minutes/second
             }
             else{
-                CannonMotor.setVelocity(0);
-            }
+                CannonMotor.setPower(0);
+            }*/
 
             if (gp1.wasJustPressed(GamepadKeys.Button.A)){
                 position =0.23;
@@ -102,7 +102,7 @@ public class MainTeleOp extends LinearOpMode {
                 position = 0;
             }
 
-            servo.setPosition(position);
+            //servo.setPosition(position);
             telemetry.addData("LeftX:", gp1.getLeftX());
             telemetry.addData("LeftY:", gp1.getLeftY());
             telemetry.addData("RightX:", gp1.getRightX());
