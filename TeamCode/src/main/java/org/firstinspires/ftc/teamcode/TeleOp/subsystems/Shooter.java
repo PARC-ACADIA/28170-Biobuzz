@@ -70,7 +70,7 @@ public class Shooter {
     // Units: power (-1..1) per encoder tick/second.
 
     /** Power per tick/s at 12V. Ideal 6000 RPM motor: 1 / 2800 tps. Use the calibration test to measure yours. */
-    public static double kV = 1 / 2750;
+    public static double kV = 1.0 / 2800.0;
     /** Minimum power to overcome friction. Typical 0.02 - 0.08. */
     public static double kS = 0.04;
     /** Proportional gain. 100 RPM error ~ 47 tps -> 0.047 power with kP = 0.001. */
@@ -82,6 +82,21 @@ public class Shooter {
     public static double INTEGRAL_ZONE_RPM = 250.0;
     /** Max power the integral term can add or remove. */
     public static double MAX_INTEGRAL_POWER = 0.15;
+
+    // ===================== RECOVERY BOOST =====================
+    // After a shot the RPM drops suddenly. When it falls more than BOOST_START_DROP_RPM
+    // below the target, the motor goes to BOOST_POWER until the RPM is back within
+    // BOOST_END_DROP_RPM of the target. Then the normal control takes over again.
+    // This also makes the first spin-up faster.
+
+    /** Set false to turn the boost off completely. */
+    public static boolean RECOVERY_BOOST_ENABLED = true;
+    /** Start boosting when the RPM is this far BELOW target. Lower = reacts to smaller drops. */
+    public static double BOOST_START_DROP_RPM = 100.0;
+    /** Stop boosting when the RPM is back within this much of target. Raise it if the RPM overshoots after a boost. */
+    public static double BOOST_END_DROP_RPM = 30.0;
+    /** Power used while boosting (1.0 = full). Lower it (e.g. 0.85) for a gentler boost. */
+    public static double BOOST_POWER = 1.0;
 
     /** "At speed" = within this many RPM of target... */
     public static double AT_SPEED_TOLERANCE_RPM = 75.0;
@@ -113,6 +128,8 @@ public class Shooter {
     private double batteryVoltage = NOMINAL_VOLTAGE;
     private double lastPower = 0.0;
     private boolean inTolerance = false;
+    private boolean boosting = false;
+    private int boostCount = 0;
 
     public Shooter(HardwareMap hardwareMap, String motorName) {
         motor = hardwareMap.get(DcMotorEx.class, motorName);
@@ -157,6 +174,7 @@ public class Shooter {
             setMotorPower(1.0);
             integral = 0;
             inTolerance = false;
+            boosting = false;
             return;
         }
 
@@ -165,7 +183,27 @@ public class Shooter {
             setMotorPower(0.0);
             integral = 0;
             inTolerance = false;
+            boosting = false;
             return;
+        }
+
+        // Recovery boost: big drop below target -> extra power until nearly recovered
+        double dropRpm = targetRpm - filteredRpm; // positive = too slow
+        if (RECOVERY_BOOST_ENABLED) {
+            if (!boosting && dropRpm >= BOOST_START_DROP_RPM) {
+                boosting = true;
+                boostCount++;
+            } else if (boosting && dropRpm <= BOOST_END_DROP_RPM) {
+                boosting = false;
+            }
+        } else {
+            boosting = false;
+        }
+
+        if (boosting) {
+            setMotorPower(Range.clip(BOOST_POWER, 0.0, 1.0));
+            inTolerance = false; // never "at speed" while recovering
+            return;              // integral is frozen while boosting (no windup)
         }
 
         double targetTps = rpmToTicksPerSec(targetRpm);
@@ -245,6 +283,16 @@ public class Shooter {
 
     public double getPower() {
         return lastPower;
+    }
+
+    /** True while the recovery boost is running. */
+    public boolean isBoosting() {
+        return boosting;
+    }
+
+    /** How many times the boost has kicked in (roughly = shots + spin-ups). */
+    public int getBoostCount() {
+        return boostCount;
     }
 
     public double getBatteryVoltage() {

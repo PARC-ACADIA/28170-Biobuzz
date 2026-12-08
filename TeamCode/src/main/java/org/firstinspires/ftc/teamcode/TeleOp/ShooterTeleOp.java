@@ -148,6 +148,8 @@ public class ShooterTeleOp extends LinearOpMode {
                 telemetry.addData("Error RPM", "%.0f", shooter.getTargetRpm() - shooter.getRpm());
                 telemetry.addData("AT SPEED", atSpeed ? "YES - FIRE" : "no");
                 telemetry.addData("Motor power", "%.2f", shooter.getPower());
+                telemetry.addData("Boost", shooter.isBoosting() ? "BOOSTING" : "-");
+                telemetry.addData("Boost count", shooter.getBoostCount());
                 telemetry.addData("Battery", "%.2f V", shooter.getBatteryVoltage());
             }
             telemetry.addData("Servo pos", "%.3f", angle.getPosition());

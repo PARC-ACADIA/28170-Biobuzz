@@ -6,11 +6,11 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
 import org.firstinspires.ftc.teamcode.pedro.procedures.MecanumTuner;
 
-@Autonomous(name = "Pedro Tuning Wizard", group = "Pedro")
 
-public class Tuning extends LinearOpMode {
+public class Tuning {
     @Tuner
     public static Procedure mecanumTuner() {
         return new MecanumTuner();
     }
+
 }
