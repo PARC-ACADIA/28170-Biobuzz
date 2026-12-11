@@ -10,7 +10,7 @@ import org.firstinspires.ftc.teamcode.pedro.procedures.Tests;
 
 @Autonomous(name = "Pedro Tuning Wizard", group = "Pedro")
 
-public class Tuning extends LinearOpMode {
+public class Tuning {
     @Tuner
     public static Procedure mecanumTuner() {
         return new MecanumTuner();
