@@ -3,6 +3,8 @@ package org.firstinspires.ftc.teamcode.TeleOp;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import org.firstinspires.ftc.teamcode.TeleOp.subsystems.Shooter;
 import org.firstinspires.ftc.teamcode.TeleOp.subsystems.ShooterAngle;
 import java.util.List;
@@ -23,9 +25,13 @@ import java.util.List;
  *   PRESETS (set RPM AND servo position together)
  *   X / Y / B      - close / mid / far shot
  *
+ *   INTAKE
+ *   Right trigger  - intake IN  at full power (release = stop)
+ *   Left trigger   - intake OUT at full power (reverse, to clear a jam)
+ *
  *   Hold BACK      - flywheel kV calibration test
  *
- * Robot configuration: a motor named "shooter" and a servo named "angleServo".
+ * Robot configuration: motors named "Cannon" and "Intake", and a servo named "AngleServo".
  */
 @TeleOp(name = "Shooter TeleOp", group = "Shooter")
 public class ShooterTeleOp extends LinearOpMode {
@@ -38,6 +44,14 @@ public class ShooterTeleOp extends LinearOpMode {
     private static final double COARSE_RPM_STEP = 100;
     private static final double FINE_RPM_STEP   = 25;
     private static final double SERVO_STEP      = 0.02;
+
+    // Intake settings
+    /** Flip to REVERSE if the right trigger spins the intake the wrong way. */
+    private static final DcMotorSimple.Direction INTAKE_DIRECTION = DcMotorSimple.Direction.FORWARD;
+    /** Intake power while a trigger is pressed. */
+    private static final double INTAKE_POWER = 1.0;
+    /** How far a trigger must be pressed (0..1) to count as "pressed". */
+    private static final double TRIGGER_THRESHOLD = 0.3;
 
     // Previous button states, so each press counts once
     private boolean lastA, lastX, lastY, lastB;
@@ -54,6 +68,12 @@ public class ShooterTeleOp extends LinearOpMode {
 
         Shooter shooter = new Shooter(hardwareMap, "Cannon");
         ShooterAngle angle = new ShooterAngle(hardwareMap, "AngleServo");
+
+        DcMotor intake = hardwareMap.get(DcMotor.class, "Intake");
+        intake.setDirection(INTAKE_DIRECTION);
+        intake.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        intake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE); // stops quickly when released
+        double lastIntakePower = 0.0;
 
         telemetry.addLine("Shooter ready. Press A to spin up.");
         telemetry.addLine("Angle servo will move to its start position when you press START.");
@@ -82,6 +102,20 @@ public class ShooterTeleOp extends LinearOpMode {
             boolean rb    = gamepad1.right_bumper;
             boolean back  = gamepad1.back;
             double stickY = gamepad1.right_stick_y;
+            double rt     = gamepad1.right_trigger;
+            double lt     = gamepad1.left_trigger;
+
+            // ---------- Intake (triggers) ----------
+            // On/off only: right trigger = full in, left trigger = full out, neither (or both) = stop.
+            boolean intakeIn  = rt > TRIGGER_THRESHOLD;
+            boolean intakeOut = lt > TRIGGER_THRESHOLD;
+            double intakePower = 0.0;
+            if (intakeIn && !intakeOut)  intakePower = INTAKE_POWER;
+            if (intakeOut && !intakeIn)  intakePower = -INTAKE_POWER;
+            if (Math.abs(intakePower - lastIntakePower) > 0.01 || (intakePower == 0 && lastIntakePower != 0)) {
+                intake.setPower(intakePower); // only send when it changes (keeps the loop fast)
+                lastIntakePower = intakePower;
+            }
 
             // ---------- Flywheel on/off ----------
             if (a && !lastA) {
@@ -153,11 +187,13 @@ public class ShooterTeleOp extends LinearOpMode {
                 telemetry.addData("Battery", "%.2f V", shooter.getBatteryVoltage());
             }
             telemetry.addData("Servo pos", "%.3f", angle.getPosition());
+            telemetry.addData("Intake power", "%.2f", lastIntakePower);
             telemetry.addData("Loop", "%.1f Hz", loops / Math.max(elapsedS, 1e-3));
             telemetry.update();
         }
 
         shooter.stop();
+        intake.setPower(0);
     }
 
     private static void applyPreset(double[] preset, Shooter shooter, ShooterAngle angle) {
