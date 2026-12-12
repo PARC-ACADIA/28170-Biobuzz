@@ -10,6 +10,7 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.teamcode.subsystems.PoseStorage;
@@ -26,10 +27,10 @@ import java.util.List;
  * GAMEPAD 1 (driver)
  *   Left stick       - drive (field-centric: push away from you = robot goes away from you)
  *   Right stick X    - turn
- *   Right trigger    - HOLD to auto-aim the robot at your HIVE (you can still drive while aiming)
- *   Right bumper     - HOLD for slow mode (precise driving)
- *   Left trigger     - intake IN (full power)
- *   Left bumper      - intake OUT (full power, clears jams)
+ *   Left bumper      - HOLD to auto-aim the cannon (back of the robot) at your HIVE; you can still drive
+ *   Left trigger     - HOLD for slow mode (precise driving)
+ *   Right trigger    - HOLD to run the intake IN (full power)
+ *   Right bumper     - blockers: released = position 1, HOLD = position 2
  *   A                - flywheel ON / OFF
  *   D-pad up/down    - flywheel +/-100 RPM
  *   D-pad right/left - flywheel +/-25 RPM
@@ -40,14 +41,15 @@ import java.util.List;
  * GAMEPAD 2 (operator)
  *   Right stick Y    - move the angle servo smoothly
  *   Right/left bumper- angle servo +/-0.02
+ *   A                - HOLD to run the intake in REVERSE (clears jams; overrides the right trigger)
  *
  * DURING INIT (gamepad 1)
  *   D-pad left/right - choose RED / BLUE alliance
  *   D-pad up/down    - choose CLOSE / FAR start position
  *   B                - switch between "pose from Autonomous" and the chosen start position
  *
- * Robot configuration: "Cannon" (motor), "Intake" (motor), "AngleServo" (servo),
- * plus the drive motors and localizer named in your Pedro Constants.
+ * Robot configuration: "Cannon" (motor), "Intake" (motor), "AngleServo", "RightBlocker" and
+ * "LeftBlocker" (servos), plus the drive motors and localizer named in your Pedro Constants.
  */
 @TeleOp(name = "Field-Centric Cannon TeleOp", group = "Competition")
 public class MainTeleOp extends LinearOpMode {
@@ -108,7 +110,7 @@ public class MainTeleOp extends LinearOpMode {
     // =====================================================================
 
     /** 0 if the cannon shoots out the FRONT of the robot, 180 if out the BACK. */
-    private static final double CANNON_FACING_OFFSET_DEG = 0.0;
+    private static final double CANNON_FACING_OFFSET_DEG = 180.0;   // our cannon faces the back
     /** Turn power per radian of heading error. Raise if aiming is slow, lower if it wobbles. */
     private static final double AIM_KP = 1.2;
     private static final double AIM_KI = 0.0;
@@ -137,14 +139,24 @@ public class MainTeleOp extends LinearOpMode {
     private static final double INTAKE_POWER      = 1.0;
     private static final double TRIGGER_THRESHOLD = 0.3;
 
+    // Blocker servo positions (sides as seen from the front of the robot)
+    // Position 1 = right bumper released, position 2 = right bumper held.
+    private static final double RightServo1 = 0.05;
+    private static final double RightServo2 = 0.2;
+    private static final double LeftServo1 = 0.25;
+    private static final double LeftServo2 = 0.15;
+
     // =====================================================================
 
     private Follower follower;
     private Alliance alliance = DEFAULT_ALLIANCE;
     private StartSpot startSpot = DEFAULT_START;
+    private Servo RightServo;
+    private Servo LeftServo;
 
     @Override
     public void runOpMode() {
+
         // ---------- Hardware ----------
         List<LynxModule> hubs = hardwareMap.getAll(LynxModule.class);
         for (LynxModule hub : hubs) {
@@ -155,6 +167,8 @@ public class MainTeleOp extends LinearOpMode {
 
         Shooter shooter = new Shooter(hardwareMap, "Cannon");
         ShooterAngle angle = new ShooterAngle(hardwareMap, "AngleServo");
+        RightServo = hardwareMap.get(Servo.class, "RightBlocker");
+        LeftServo = hardwareMap.get(Servo.class, "LeftBlocker");
 
         DcMotor intake = hardwareMap.get(DcMotor.class, "Intake");
         intake.setDirection(INTAKE_DIRECTION);
@@ -210,6 +224,7 @@ public class MainTeleOp extends LinearOpMode {
         boolean wasAiming = false;
         boolean wasAtSpeed = false;
         double lastIntakePower = 0.0;
+        Boolean lastBlockerHeld = null;   // null = blockers not positioned yet (they don't move during INIT)
         long loops = 0;
         long startNs = System.nanoTime();
 
@@ -218,10 +233,11 @@ public class MainTeleOp extends LinearOpMode {
             double ly = gamepad1.left_stick_y;
             double lx = gamepad1.left_stick_x;
             double rx = gamepad1.right_stick_x;
-            boolean aimHeld  = gamepad1.right_trigger > TRIGGER_THRESHOLD;
-            boolean intakeIn = gamepad1.left_trigger > TRIGGER_THRESHOLD;
-            boolean intakeOut = gamepad1.left_bumper;
-            boolean slow  = gamepad1.right_bumper;
+            boolean aimHeld     = gamepad1.left_bumper;
+            boolean slow        = gamepad1.left_trigger > TRIGGER_THRESHOLD;
+            boolean intakeIn    = gamepad1.right_trigger > TRIGGER_THRESHOLD;
+            boolean blockerHeld = gamepad1.right_bumper;
+            boolean intakeOut   = gamepad2.a;
             boolean a     = gamepad1.a;
             boolean x     = gamepad1.x;
             boolean y     = gamepad1.y;
@@ -280,12 +296,26 @@ public class MainTeleOp extends LinearOpMode {
             follower.update();
 
             // ---------- Intake (full power or off) ----------
+            // Reverse (gamepad 2 A) wins over intake-in, so a jam can always be cleared.
             double intakePower = 0.0;
-            if (intakeIn && !intakeOut)  intakePower = INTAKE_POWER;
-            if (intakeOut && !intakeIn)  intakePower = -INTAKE_POWER;
+            if (intakeIn)  intakePower = INTAKE_POWER;
+            if (intakeOut) intakePower = -INTAKE_POWER;
             if (intakePower != lastIntakePower) {
                 intake.setPower(intakePower);
                 lastIntakePower = intakePower;
+            }
+
+            // ---------- Blockers (right bumper) ----------
+            // Only send positions when the bumper changes (servo writes slow the loop).
+            if (lastBlockerHeld == null || blockerHeld != lastBlockerHeld) {
+                if (blockerHeld) {
+                    RightServo.setPosition(RightServo1);
+                    LeftServo.setPosition(LeftServo1);
+                } else {
+                    RightServo.setPosition(RightServo2);
+                    LeftServo.setPosition(LeftServo2);
+                }
+                lastBlockerHeld = blockerHeld;
             }
 
             // ---------- Flywheel (gamepad 1) ----------
@@ -332,6 +362,7 @@ public class MainTeleOp extends LinearOpMode {
             telemetry.addData("READY TO FIRE", (atSpeed && aimed) ? "YES - FIRE" : "no");
             telemetry.addData("Servo pos", "%.3f", angle.getPosition());
             telemetry.addData("Intake", "%.0f%%", lastIntakePower * 100);
+            telemetry.addData("Blockers", blockerHeld ? "POSITION 2 (held)" : "POSITION 1");
             telemetry.addData("Loop", "%.1f Hz", loops / Math.max(elapsedS, 1e-3));
             telemetry.update();
         }
