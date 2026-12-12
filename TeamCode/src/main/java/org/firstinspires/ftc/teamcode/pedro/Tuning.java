@@ -11,7 +11,6 @@ import org.firstinspires.ftc.teamcode.pedro.procedures.MecanumTuner;
 import org.firstinspires.ftc.teamcode.pedro.procedures.PinpointTuner;
 import org.firstinspires.ftc.teamcode.pedro.procedures.Tests;
 
-@Autonomous(name = "Pedro Tuning Wizard", group = "Pedro")
 
 public class Tuning {
     @Tuner
