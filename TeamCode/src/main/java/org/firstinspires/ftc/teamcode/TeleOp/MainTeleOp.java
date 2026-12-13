@@ -24,24 +24,26 @@ import java.util.List;
  * Field-centric competition TeleOp (Pedro Pathing 3.x) with the cannon, intake and
  * auto-aim at your alliance's HIVE.
  *
+ * The flywheel RPM and angle servo are set AUTOMATICALLY every loop from the
+ * distance between the back of the robot and the HIVE (formulas fitted from
+ * shooting tests at 19-74 inches).
+ *
  * GAMEPAD 1 (driver)
  *   Left stick       - drive (field-centric: push away from you = robot goes away from you)
  *   Right stick X    - turn
  *   Left bumper      - HOLD to auto-aim the cannon (back of the robot) at your HIVE; you can still drive
  *   Left trigger     - HOLD for slow mode (precise driving)
  *   Right trigger    - HOLD to run the intake IN (full power)
- *   Right bumper     - blockers: released = position 1, HOLD = position 2
+ *   Right bumper     - blockers: released = position 2 (default), HOLD = position 1
  *   A                - flywheel ON / OFF
- *   D-pad up/down    - flywheel +/-100 RPM
- *   D-pad right/left - flywheel +/-25 RPM
- *   X / Y / B        - presets: close / mid / far (sets RPM and angle servo)
- *   BACK  (Share)    - RESET HEADING: point the robot straight away from you, then press
- *   START (Options)  - RESET POSE: put the robot at your alliance's RESET POSE, then press
+ *   B                - HOLD to run the intake in REVERSE (clears jams; overrides the right trigger)
+ *   X                - RESET HEADING for field-centric driving: point the robot
+ *                      straight away from you, then press
  *
- * GAMEPAD 2 (operator)
- *   Right stick Y    - move the angle servo smoothly
- *   Right/left bumper- angle servo +/-0.02
- *   A                - HOLD to run the intake in REVERSE (clears jams; overrides the right trigger)
+ * GAMEPAD 2 (operator, optional fine-tuning on top of the automatic values)
+ *   Right/left bumper - servo trim +/-0.005
+ *   D-pad up/down     - RPM trim +/-25
+ *   Y                 - clear both trims
  *
  * DURING INIT (gamepad 1)
  *   D-pad left/right - choose RED / BLUE alliance
@@ -58,7 +60,8 @@ public class MainTeleOp extends LinearOpMode {
     //  START POSITIONS  (edit these)
     //  Pedro coordinates: inches, the field is 144 x 144, (0,0) is a corner.
     //  Headings below are in DEGREES; 0 = facing +X, 90 = facing +Y.
-    //  These are PLACEHOLDERS: measure your real positions (see the guide).
+    //  The robot BELIEVES it is exactly here when you press START, so put it
+    //  here, or change these numbers to where you actually put it.
     // =====================================================================
 
     public enum Alliance { RED, BLUE }
@@ -77,22 +80,14 @@ public class MainTeleOp extends LinearOpMode {
     private static final boolean USE_AUTO_END_POSE_BY_DEFAULT = true;
 
     // =====================================================================
-    //  RESET POSES  (where the robot must be when the driver presses START)
-    //  Pick a spot you can square up against quickly, e.g. backed into a corner.
-    // =====================================================================
-
-    private static final Pose RED_RESET_POSE  = pose(9, 9, 0);
-    private static final Pose BLUE_RESET_POSE = pose(135, 9, 180);
-
-    // =====================================================================
     //  HIVE AIM POINTS  (the spot the cannon should point at, in inches)
-    //  The HIVE structure is in the middle of the field (72, 72). Start with the
-    //  centre, then measure the exact point for each alliance (see the guide).
+    //  Currently the centre of the field (72, 72) for both alliances.
+    //  Measure the exact point for each alliance (see the guide).
     // =====================================================================
 
-    private static final double RED_HIVE_X  = 72.0;
+    private static final double RED_HIVE_X  = 57.0;
     private static final double RED_HIVE_Y  = 72.0;
-    private static final double BLUE_HIVE_X = 72.0;
+    private static final double BLUE_HIVE_X = 84.0;
     private static final double BLUE_HIVE_Y = 72.0;
 
     // =====================================================================
@@ -122,25 +117,34 @@ public class MainTeleOp extends LinearOpMode {
     private static final double AIM_TOLERANCE_DEG = 2.0;
 
     // =====================================================================
-    //  DRIVING / SHOOTER / INTAKE SETTINGS
+    //  AUTO RPM / SERVO FROM DISTANCE
+    //  Your test distances were measured from the BACK of the robot, but Pedro's
+    //  pose is the CENTRE of the robot. This is the distance from the robot's
+    //  centre (tracking centre) to its back edge. MEASURE IT on your robot.
+    // =====================================================================
+
+    private static final double ROBOT_CENTER_TO_BACK_IN = 9.0;
+
+    /** The distances you tested; the formulas are not trusted outside this range. */
+    private static final double FIT_MIN_DIST = 19.0;
+    private static final double FIT_MAX_DIST = 74.0;
+
+    private static final double RPM_TRIM_STEP   = 25;
+    private static final double SERVO_TRIM_STEP = 0.005;
+
+    // =====================================================================
+    //  DRIVING / INTAKE / BLOCKER SETTINGS
     // =====================================================================
 
     private static final double STICK_DEADZONE   = 0.05;
     private static final double SLOW_MODE_SCALE  = 0.4;
-
-    private static final double[] PRESET_CLOSE = {3200, 0.35};   // {flywheel RPM, servo position}
-    private static final double[] PRESET_MID   = {4000, 0.50};
-    private static final double[] PRESET_FAR   = {4800, 0.65};
-    private static final double COARSE_RPM_STEP = 100;
-    private static final double FINE_RPM_STEP   = 25;
-    private static final double SERVO_STEP      = 0.02;
 
     private static final DcMotorSimple.Direction INTAKE_DIRECTION = DcMotorSimple.Direction.FORWARD;
     private static final double INTAKE_POWER      = 1.0;
     private static final double TRIGGER_THRESHOLD = 0.3;
 
     // Blocker servo positions (sides as seen from the front of the robot)
-    // Position 1 = right bumper released, position 2 = right bumper held.
+    // Position 2 = default (right bumper released), position 1 = right bumper held.
     private static final double RightServo1 = 0.05;
     private static final double RightServo2 = 0.2;
     private static final double LeftServo1 = 0.25;
@@ -203,7 +207,8 @@ public class MainTeleOp extends LinearOpMode {
             } else {
                 telemetry.addLine("No Autonomous pose saved: using the chosen start spot.");
             }
-            telemetry.addData("Start pose", formatPose(chosen));
+            telemetry.addData("Robot will think it starts at", formatPose(chosen));
+            telemetry.addData("Robot thinks the HIVE is at", "x %.1f  y %.1f", hiveX(), hiveY());
             telemetry.update();
         }
 
@@ -216,10 +221,11 @@ public class MainTeleOp extends LinearOpMode {
         PoseStorage.clear(); // never reuse this pose in a later run
 
         // Button memory (each press counts once)
-        boolean lastA = false, lastX = false, lastY = false, lastB = false;
-        boolean lastUp = false, lastDown = false, lastLeft = false, lastRight = false;
-        boolean lastBack = false, lastStart = false;
-        boolean last2LB = false, last2RB = false;
+        boolean lastA = false, lastX = false;
+        boolean last2LB = false, last2RB = false, last2Up = false, last2Down = false, last2Y = false;
+
+        double rpmTrim = 0.0;
+        double servoTrim = 0.0;
 
         boolean wasAiming = false;
         boolean wasAtSpeed = false;
@@ -237,29 +243,19 @@ public class MainTeleOp extends LinearOpMode {
             boolean slow        = gamepad1.left_trigger > TRIGGER_THRESHOLD;
             boolean intakeIn    = gamepad1.right_trigger > TRIGGER_THRESHOLD;
             boolean blockerHeld = gamepad1.right_bumper;
-            boolean intakeOut   = gamepad2.a;
-            boolean a     = gamepad1.a;
-            boolean x     = gamepad1.x;
-            boolean y     = gamepad1.y;
-            boolean b     = gamepad1.b;
-            boolean up    = gamepad1.dpad_up;
-            boolean down  = gamepad1.dpad_down;
-            boolean left  = gamepad1.dpad_left;
-            boolean right = gamepad1.dpad_right;
-            boolean back  = gamepad1.back;
-            boolean start = gamepad1.start;
-            double servoStick = gamepad2.right_stick_y;
-            boolean g2lb = gamepad2.left_bumper;
-            boolean g2rb = gamepad2.right_bumper;
+            boolean a           = gamepad1.a;
+            boolean intakeOut   = gamepad1.b;
+            boolean x           = gamepad1.x;
+            boolean g2lb   = gamepad2.left_bumper;
+            boolean g2rb   = gamepad2.right_bumper;
+            boolean g2up   = gamepad2.dpad_up;
+            boolean g2down = gamepad2.dpad_down;
+            boolean g2y    = gamepad2.y;
 
-            // ---------- Resets ----------
-            if (back && !lastBack) {
+            // ---------- Heading reset (gamepad 1 X) ----------
+            if (x && !lastX) {
                 // Robot must be pointing straight away from the driver.
                 follower.setHeading(Math.toRadians(driverForwardDeg()));
-            }
-            // START+A / START+B are Driver Station gamepad shortcuts, so ignore START when A or B is held.
-            if (start && !lastStart && !a && !b) {
-                follower.setPose(alliance == Alliance.RED ? RED_RESET_POSE : BLUE_RESET_POSE);
             }
 
             // ---------- Drive ----------
@@ -275,12 +271,13 @@ public class MainTeleOp extends LinearOpMode {
                     pose.heading(),
                     -Math.toRadians(driverForwardDeg()));
 
-            double hiveX = alliance == Alliance.RED ? RED_HIVE_X : BLUE_HIVE_X;
-            double hiveY = alliance == Alliance.RED ? RED_HIVE_Y : BLUE_HIVE_Y;
+            double hiveX = hiveX();
+            double hiveY = hiveY();
             double targetHeading = Math.atan2(hiveY - pose.y(), hiveX - pose.x())
                     + Math.toRadians(CANNON_FACING_OFFSET_DEG);
             double aimErrorDeg = Math.toDegrees(wrap(targetHeading - pose.heading()));
-            double distanceToHive = Math.hypot(hiveX - pose.x(), hiveY - pose.y());
+            double distanceToHive = Math.hypot(hiveX - pose.x(), hiveY - pose.y());       // robot centre
+            double shotDistance = distanceToHive - ROBOT_CENTER_TO_BACK_IN;              // back of robot
 
             if (aimHeld) {
                 if (!wasAiming) aimPid.reset();
@@ -296,7 +293,7 @@ public class MainTeleOp extends LinearOpMode {
             follower.update();
 
             // ---------- Intake (full power or off) ----------
-            // Reverse (gamepad 2 A) wins over intake-in, so a jam can always be cleared.
+            // Reverse (gamepad 1 B) wins over intake-in, so a jam can always be cleared.
             double intakePower = 0.0;
             if (intakeIn)  intakePower = INTAKE_POWER;
             if (intakeOut) intakePower = -INTAKE_POWER;
@@ -318,26 +315,25 @@ public class MainTeleOp extends LinearOpMode {
                 lastBlockerHeld = blockerHeld;
             }
 
-            // ---------- Flywheel (gamepad 1) ----------
+            // ---------- Flywheel on/off (gamepad 1 A) ----------
             if (a && !lastA) shooter.toggle();
-            if (up && !lastUp)       shooter.adjustTargetRpm(COARSE_RPM_STEP);
-            if (down && !lastDown)   shooter.adjustTargetRpm(-COARSE_RPM_STEP);
-            if (right && !lastRight) shooter.adjustTargetRpm(FINE_RPM_STEP);
-            if (left && !lastLeft)   shooter.adjustTargetRpm(-FINE_RPM_STEP);
-            if (x && !lastX) applyPreset(PRESET_CLOSE, shooter, angle);
-            if (y && !lastY) applyPreset(PRESET_MID, shooter, angle);
-            if (b && !lastB) applyPreset(PRESET_FAR, shooter, angle);
 
-            // ---------- Angle servo (gamepad 2) ----------
-            angle.adjustWithStick(-servoStick);
-            if (g2rb && !last2RB) angle.adjustPosition(SERVO_STEP);
-            if (g2lb && !last2LB) angle.adjustPosition(-SERVO_STEP);
+            // ---------- Trims (gamepad 2) ----------
+            if (g2up && !last2Up)     rpmTrim += RPM_TRIM_STEP;
+            if (g2down && !last2Down) rpmTrim -= RPM_TRIM_STEP;
+            if (g2rb && !last2RB)     servoTrim += SERVO_TRIM_STEP;
+            if (g2lb && !last2LB)     servoTrim -= SERVO_TRIM_STEP;
+            if (g2y && !last2Y) { rpmTrim = 0.0; servoTrim = 0.0; }
+
+            // ---------- Automatic RPM and servo from distance ----------
+            double autoRpm   = rpmForDistance(shotDistance);
+            double autoServo = servoForDistance(shotDistance);
+            shooter.setTargetRpm(autoRpm + rpmTrim);
+            angle.setPosition(autoServo + servoTrim);
 
             // ---------- Remember buttons ----------
-            lastA = a; lastX = x; lastY = y; lastB = b;
-            lastUp = up; lastDown = down; lastLeft = left; lastRight = right;
-            lastBack = back; lastStart = start;
-            last2LB = g2lb; last2RB = g2rb;
+            lastA = a; lastX = x;
+            last2LB = g2lb; last2RB = g2rb; last2Up = g2up; last2Down = g2down; last2Y = g2y;
 
             // ---------- Mechanisms ----------
             shooter.update();
@@ -350,19 +346,25 @@ public class MainTeleOp extends LinearOpMode {
             // ---------- Telemetry ----------
             loops++;
             double elapsedS = (System.nanoTime() - startNs) / 1e9;
+            boolean inTestedRange = shotDistance >= FIT_MIN_DIST && shotDistance <= FIT_MAX_DIST;
 
             telemetry.addData("Alliance", alliance);
-            telemetry.addData("Pose", formatPose(pose));
-            telemetry.addData("Hive distance", "%.1f in", distanceToHive);
+            telemetry.addData("Start pose", formatPose(startPose));
+            telemetry.addData("Pose now", formatPose(pose));
+            telemetry.addData("HIVE aim point", "x %.1f  y %.1f", hiveX, hiveY);
+            telemetry.addData("Shot distance (back of robot)", "%.1f in%s",
+                    shotDistance, inTestedRange ? "" : "  OUTSIDE TESTED RANGE (19-74)");
             telemetry.addData("Aim", "%s  error %.1f deg%s",
                     aimed ? "AIMED" : "not aimed", aimErrorDeg, aimHeld ? "  (aiming)" : "");
             telemetry.addData("Flywheel", "%s  target %.0f  actual %.0f RPM",
                     shooter.isEnabled() ? "ON" : "OFF", shooter.getTargetRpm(), shooter.getRpm());
+            telemetry.addData("Auto RPM / servo", "%.0f / %.3f", autoRpm, autoServo);
+            telemetry.addData("Trims (gamepad 2)", "RPM %+.0f  servo %+.3f", rpmTrim, servoTrim);
             telemetry.addData("AT SPEED", atSpeed ? "YES" : "no");
             telemetry.addData("READY TO FIRE", (atSpeed && aimed) ? "YES - FIRE" : "no");
             telemetry.addData("Servo pos", "%.3f", angle.getPosition());
             telemetry.addData("Intake", "%.0f%%", lastIntakePower * 100);
-            telemetry.addData("Blockers", blockerHeld ? "POSITION 2 (held)" : "POSITION 1");
+            telemetry.addData("Blockers", blockerHeld ? "POSITION 1 (held)" : "POSITION 2");
             telemetry.addData("Loop", "%.1f Hz", loops / Math.max(elapsedS, 1e-3));
             telemetry.update();
         }
@@ -370,6 +372,21 @@ public class MainTeleOp extends LinearOpMode {
         shooter.stop();
         intake.setPower(0);
         follower.stop();
+    }
+
+    // ===================== DISTANCE FORMULAS =====================
+    // Fitted from shooting tests. x = distance from the BACK of the robot to the HIVE, in inches.
+
+    /** Flywheel RPM: straight-line fit, within 20 RPM of every test shot. */
+    private static double rpmForDistance(double distanceIn) {
+        double x = Range.clip(distanceIn, FIT_MIN_DIST, FIT_MAX_DIST);
+        return 6.72 * x + 2063.5;
+    }
+
+    /** Angle servo: curve that levels off at 0.515 from about 46 in, within 0.001 of every test shot. */
+    private static double servoForDistance(double distanceIn) {
+        double x = Range.clip(distanceIn, FIT_MIN_DIST, FIT_MAX_DIST);
+        return Math.min(0.0000480 * x * x - 0.001661 * x + 0.4900, 0.515);
     }
 
     // ===================== HELPERS =====================
@@ -381,13 +398,16 @@ public class MainTeleOp extends LinearOpMode {
         return startSpot == StartSpot.CLOSE ? BLUE_CLOSE_START : BLUE_FAR_START;
     }
 
-    private double driverForwardDeg() {
-        return alliance == Alliance.RED ? RED_DRIVER_FORWARD_DEG : BLUE_DRIVER_FORWARD_DEG;
+    private double hiveX() {
+        return alliance == Alliance.RED ? RED_HIVE_X : BLUE_HIVE_X;
     }
 
-    private static void applyPreset(double[] preset, Shooter shooter, ShooterAngle angle) {
-        shooter.setTargetRpm(preset[0]);
-        angle.setPosition(preset[1]);
+    private double hiveY() {
+        return alliance == Alliance.RED ? RED_HIVE_Y : BLUE_HIVE_Y;
+    }
+
+    private double driverForwardDeg() {
+        return alliance == Alliance.RED ? RED_DRIVER_FORWARD_DEG : BLUE_DRIVER_FORWARD_DEG;
     }
 
     /** Builds a Pose from inches and a heading in DEGREES (Pedro stores radians). */
