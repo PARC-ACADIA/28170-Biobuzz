@@ -110,10 +110,24 @@ public class Shooter {
     /** Battery voltage is read only this often, because reading it slows the loop down. */
     private static final double VOLTAGE_READ_INTERVAL_MS = 100.0;
 
+    // ===================== AUTO ADJUST (distance -> RPM / servo) =====================
+    // Fitted from shooting tests. Distance = from the BACK of the robot to the HIVE, in inches.
+
+    /** The distances you tested; the formulas are not trusted outside this range. */
+    public static final double FIT_MIN_DIST = 19.0;
+    public static final double FIT_MAX_DIST = 74.0;
+
     // ===================== STATE =====================
 
     private final DcMotorEx motor;
     private final List<VoltageSensor> voltageSensors;
+
+    /** The angle servo, or null if this Shooter was made without one. */
+    public final ShooterAngle angle;
+
+    private double rpmTrim = 0.0;
+    private double servoTrim = 0.0;
+    private double lastAutoDistance = Double.NaN;
 
     private final ElapsedTime loopTimer = new ElapsedTime();
     private final ElapsedTime voltageTimer = new ElapsedTime();
@@ -131,7 +145,14 @@ public class Shooter {
     private boolean boosting = false;
     private int boostCount = 0;
 
+    /** Flywheel only (used by ShooterTeleOp and the kV calibration). */
     public Shooter(HardwareMap hardwareMap, String motorName) {
+        this(hardwareMap, motorName, null);
+    }
+
+    /** Flywheel plus the angle servo, so AutoAdjust() can set both. */
+    public Shooter(HardwareMap hardwareMap, String motorName, String angleServoName) {
+        angle = angleServoName == null ? null : new ShooterAngle(hardwareMap, angleServoName);
         motor = hardwareMap.get(DcMotorEx.class, motorName);
         motor.setDirection(MOTOR_DIRECTION);
         motor.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
@@ -150,8 +171,52 @@ public class Shooter {
 
     // ===================== PUBLIC API =====================
 
-    /** Call this exactly once per loop, in both TeleOp and Autonomous. */
+    /**
+     * Sets the flywheel RPM and the angle servo from the distance between the
+     * BACK of the robot and the HIVE (inches), plus any trims. Call every loop
+     * before update(). Does not turn the flywheel on or off.
+     */
+    public void AutoAdjust(double distanceFromBackIn) {
+        lastAutoDistance = distanceFromBackIn;
+        setTargetRpm(rpmForDistance(distanceFromBackIn) + rpmTrim);
+        if (angle != null) {
+            angle.setPosition(servoForDistance(distanceFromBackIn) + servoTrim);
+        }
+    }
+
+    /** Flywheel RPM for a distance: straight-line fit, within 20 RPM of every test shot. */
+    public static double rpmForDistance(double distanceIn) {
+        double x = Range.clip(distanceIn, FIT_MIN_DIST, FIT_MAX_DIST);
+        return 6.72 * x + 2063.5;
+    }
+
+    /** Angle servo for a distance: curve that levels off at 0.515 from about 46 in. */
+    public static double servoForDistance(double distanceIn) {
+        double x = Range.clip(distanceIn, FIT_MIN_DIST, FIT_MAX_DIST);
+        return Math.min(0.0000480 * x * x - 0.001661 * x + 0.4900, 0.515);
+    }
+
+    /** True if the last AutoAdjust distance was inside the range you tested. */
+    public boolean isInTestedRange() {
+        return lastAutoDistance >= FIT_MIN_DIST && lastAutoDistance <= FIT_MAX_DIST;
+    }
+
+    public double getLastAutoDistance() {
+        return lastAutoDistance;
+    }
+
+    // ----- Trims: small corrections added on top of AutoAdjust -----
+
+    public void adjustRpmTrim(double delta)   { rpmTrim += delta; }
+    public void adjustServoTrim(double delta) { servoTrim += delta; }
+    public void clearTrims()                  { rpmTrim = 0.0; servoTrim = 0.0; }
+    public double getRpmTrim()                { return rpmTrim; }
+    public double getServoTrim()              { return servoTrim; }
+
+    /** Call this exactly once per loop, in both TeleOp and Autonomous. Also updates the angle servo. */
     public void update() {
+        if (angle != null) angle.update();
+
         double dt = loopTimer.seconds();
         loopTimer.reset();
         if (dt > 0.1) dt = 0.1; // ignore a huge gap (e.g. first loop)
