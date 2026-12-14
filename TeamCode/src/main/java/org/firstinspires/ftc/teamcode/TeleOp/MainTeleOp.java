@@ -7,11 +7,11 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.subsystems.PoseStorage;
-import org.firstinspires.ftc.teamcode.TeleOp.subsystems.Bot;
-import org.firstinspires.ftc.teamcode.TeleOp.subsystems.FieldPositions;
-import org.firstinspires.ftc.teamcode.TeleOp.subsystems.FieldPositions.Alliance;
-import org.firstinspires.ftc.teamcode.TeleOp.subsystems.FieldPositions.Hive;
-import org.firstinspires.ftc.teamcode.TeleOp.subsystems.FieldPositions.StartSpot;
+import org.firstinspires.ftc.teamcode.subsystems.Bot;
+import org.firstinspires.ftc.teamcode.subsystems.FieldPositions;
+import org.firstinspires.ftc.teamcode.subsystems.FieldPositions.Alliance;
+import org.firstinspires.ftc.teamcode.subsystems.FieldPositions.Hive;
+import org.firstinspires.ftc.teamcode.subsystems.FieldPositions.StartSpot;
 
 /**
  * Field-centric competition TeleOp. All the robot logic lives in Bot; this file

@@ -1,192 +1,271 @@
 package org.firstinspires.ftc.teamcode.subsystems;
-import static java.lang.Math.abs;
 
-import com.arcrobotics.ftclib.gamepad.GamepadEx;
-import com.arcrobotics.ftclib.gamepad.GamepadKeys;
-import com.arcrobotics.ftclib.geometry.Vector2d;
-import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
-import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
-import com.qualcomm.robotcore.eventloop.opmode.OpMode;
-
-import com.arcrobotics.ftclib.hardware.motors.Motor;
-import com.arcrobotics.ftclib.hardware.motors.MotorEx;
-import com.qualcomm.robotcore.hardware.DcMotor;
-import com.qualcomm.robotcore.hardware.DcMotorEx;
-import com.qualcomm.robotcore.hardware.DcMotorSimple;
-import com.qualcomm.robotcore.hardware.Servo;
+import com.pedropathing.controllers.PIDController;
+import com.pedropathing.drivetrain.DrivePowers;
+import com.pedropathing.follower.Follower;
+import com.pedropathing.follower.ManualDrive;
+import com.pedropathing.math.Pose;
+import com.qualcomm.hardware.lynx.LynxModule;
+import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
-import org.firstinspires.ftc.teamcode.subsystems.Intake;
-import org.firstinspires.ftc.teamcode.subsystems.Outtake;
+import org.firstinspires.ftc.teamcode.subsystems.FieldPositions.Alliance;
+import org.firstinspires.ftc.teamcode.subsystems.FieldPositions.Hive;
+import org.firstinspires.ftc.teamcode.pedro.Constants;
 
-import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * The whole robot in one object. Works in TeleOp and Autonomous.
+ *
+ *   Bot bot = new Bot(hardwareMap, Alliance.RED);
+ *   bot.setPose(startPose);              // once, at START
+ *   ...every loop:
+ *   bot.drive(forward, strafe, turn, slow, aim);
+ *   bot.autoAdjust();                    // RPM + servo from distance
+ *   bot.update();                        // ONCE per loop, last
+ *
+ *   bot.cannon  - flywheel + angle servo (Shooter)
+ *   bot.intake  - intake motor + blockers (Intake)
+ *   bot.follower - Pedro follower, for paths in Autonomous
+ *
+ * Robot configuration: "Cannon" (motor), "Intake" (motor), "AngleServo",
+ * "RightBlocker", "LeftBlocker" (servos), plus the drive motors and localizer
+ * named in your Pedro Constants.
+ */
+public class Bot {
 
-public class Bot{
-    public LinearOpMode opMode;
+    // ===================== HARDWARE NAMES =====================
 
-    public Intake intake;
-    public Outtake outtake;
+    public static final String CANNON_MOTOR  = "Cannon";
+    public static final String ANGLE_SERVO   = "AngleServo";
+    public static final String INTAKE_MOTOR  = "Intake";
+    public static final String RIGHT_BLOCKER = "RightBlocker";
+    public static final String LEFT_BLOCKER  = "LeftBlocker";
 
-    public static double Mode = 1;
-    public static double SF = -0.025;
-    public static double start = 0.1;
-    public static Servo servo;
-    public static double end = 0.4;
-    //public static double driveMult = 1;
-    private GamepadEx gp1;
-    public MotorEx bl, br, fl, fr;
-    public static double speed;
-    public static double Ticks;
-    public Bot (LinearOpMode opMode){
-        //change this to set flywheel velocity
-        speed = 3000; //in rpm
-        Ticks = (speed/60)*28;
-        this.opMode = opMode;
+    // ===================== ROBOT SETTINGS =====================
 
-        servo = opMode.hardwareMap.get(Servo.class, "Blocker");
+    /** 0 if the cannon shoots out the FRONT of the robot, 180 if out the BACK. */
+    public static double CANNON_FACING_OFFSET_DEG = 180.0;
+    /**
+     * Distance from the robot's centre (Pedro tracks the centre) to its BACK edge.
+     * Your test distances were measured from the back. MEASURE IT on your robot.
+     */
+    public static double ROBOT_CENTER_TO_BACK_IN = 9.0;
 
-        double position = 0;
+    // ===================== AUTO-AIM TUNING =====================
 
-        gp1 = new GamepadEx(opMode.gamepad1);
+    /** Turn power per radian of heading error. Raise if aiming is slow, lower if it wobbles. */
+    public static double AIM_KP = 1.2;
+    public static double AIM_KI = 0.0;
+    /** Damping (uses the robot's turn speed). Raise if it overshoots the target heading. */
+    public static double AIM_KD = 0.06;
+    /** Max turn power while aiming. */
+    public static double AIM_MAX_TURN = 0.7;
+    /** Counted as "aimed" inside this many degrees. */
+    public static double AIM_TOLERANCE_DEG = 2.0;
 
-        fl = new MotorEx(opMode.hardwareMap, "LFD",Motor.GoBILDA.RPM_312);
-        fr = new MotorEx(opMode.hardwareMap, "RFD", Motor.GoBILDA.RPM_312);
-        bl = new MotorEx(opMode.hardwareMap, "LBD", Motor.GoBILDA.RPM_312);
-        br = new MotorEx(opMode.hardwareMap, "RBD", Motor.GoBILDA.RPM_312);
-        fr.setInverted(true);
-        bl.setInverted(true);
-        fl.setZeroPowerBehavior(MotorEx.ZeroPowerBehavior.BRAKE);
-        fr.setZeroPowerBehavior(MotorEx.ZeroPowerBehavior.BRAKE);
-        bl.setZeroPowerBehavior(MotorEx.ZeroPowerBehavior.BRAKE);
-        br.setZeroPowerBehavior(MotorEx.ZeroPowerBehavior.BRAKE);
+    // ===================== DRIVING =====================
 
-        fl.setRunMode(Motor.RunMode.RawPower);
-        fr.setRunMode(Motor.RunMode.RawPower);
-        bl.setRunMode(Motor.RunMode.RawPower);
-        br.setRunMode(Motor.RunMode.RawPower);
-    }
+    public static double STICK_DEADZONE  = 0.05;
+    public static double SLOW_MODE_SCALE = 0.4;
 
-    public void addTelemetry() {
-        Telemetry telemetry = opMode.telemetry;
-        telemetry.addData("LeftX:", gp1.getLeftX());
-        telemetry.addData("LeftY:", gp1.getLeftY());
-        telemetry.addData("RightX:", gp1.getRightX());
-        telemetry.addData("Trigger", gp1.getTrigger(GamepadKeys.Trigger.LEFT_TRIGGER));
+    // ===================== PARTS =====================
 
-        telemetry.update();
-    }
+    public final Follower follower;
+    public final Shooter cannon;
+    public final Intake intake;
 
+    private final PIDController aimPid = new PIDController(AIM_KP, AIM_KI, AIM_KD);
+    private Alliance alliance;
+    private Hive targetHive = null;   // chosen from the robot's side of the middle line
+    private boolean wasAiming = false;
+    private boolean aiming = false;
 
-    public void driveRobotCentric(double strafeSpeed, double forwardBackSpeed, double turnSpeed) {
-        double[] speeds = {
-                (forwardBackSpeed + strafeSpeed - turnSpeed),
-                (forwardBackSpeed - strafeSpeed + turnSpeed),
-                (forwardBackSpeed - strafeSpeed - turnSpeed),
-                (forwardBackSpeed + strafeSpeed + turnSpeed)
-        };
-        double maxSpeed = 0;
-        for (int i = 0; i < 4; i++) {
-            maxSpeed = Math.max(maxSpeed, abs(speeds[i]));
-        }
-        if (maxSpeed > 1) {
-            for (int i = 0; i < 4; i++) {
-                speeds[i] /= maxSpeed;
-            }
-        }
-        fl.set(speeds[0]);
-        fr.set(speeds[1]);
-        bl.set(speeds[2]);
-        br.set(speeds[3]);
-    }
-    public static double variableSpeedV1(double input) {
-        double sign = Math.signum(input);
-        double x = Math.min(abs(input), 1.0); // magnitude, clamped to [0,1]
-
-        double y;
-        if (x < 0.1) {
-            y = 0.0;                          // deadzone
-        } else if (x > 0.9) {
-            y = 1.0;                          // saturation
-        } else if (x < 0.5) {
-            y = 0.2 * x + 0.1;                // linear ramp (fine control)
-        } else {
-            // exponential ramp — value & slope matched to the linear
-            // piece at x=0.5, and lands exactly on y=1 at x=0.9
-            double A = 0.00024126;
-            double k = 9.0375;
-            double B = 0.17787;
-            y = A * Math.exp(k * x) + B;
+    public Bot(HardwareMap hardwareMap, Alliance alliance) {
+        // Bulk reads make every loop faster (better flywheel and drive control).
+        List<LynxModule> hubs = hardwareMap.getAll(LynxModule.class);
+        for (LynxModule hub : hubs) {
+            hub.setBulkCachingMode(LynxModule.BulkCachingMode.AUTO);
         }
 
-        return sign * y; // preserves direction of the input
-    }
-    public static double variableSpeed(double input) {
-        double sign = Math.signum(input);
-        double x = Math.min(abs(input), 1.0); // magnitude, clamped to [0,1]
-
-        double y;
-        if (x < 0.1) {
-            y = 0.0;                          // deadzone
-        } else if (x > 0.9) {
-            y = 1.0;                          // saturation
-        } else if (x < 0.5) {
-            y = 0.4 * x + 0.2;                // linear ramp (fine control)
-        } else {
-            // exponential ramp — value & slope matched to the linear
-            // piece at x=0.5, and lands exactly on y=1 at x=0.9
-            double A = 0.004333;
-            double k = 5.6035;
-            double B = 0.328616;
-            y = A * Math.exp(k * x) + B;
-        }
-
-        return sign * y; // preserves direction of the input
+        follower = Constants.create(hardwareMap);
+        cannon = new Shooter(hardwareMap, CANNON_MOTOR, ANGLE_SERVO);
+        intake = new Intake(hardwareMap, INTAKE_MOTOR, RIGHT_BLOCKER, LEFT_BLOCKER);
+        this.alliance = alliance;
     }
 
-    public static double LinearSpeed(double input){
-        double sign = Math.signum(input);
-        double x = Math.min(abs(input), 1.0);
+    // ===================== SETUP =====================
 
-        if (x<0.05) return 0.0;//deadzone
-
-        double y = (end-start)*x + start;
-        return sign * y;
-    }
-    public void periodic() {
-        gp1.readButtons();
-        addTelemetry();
+    public void setAlliance(Alliance alliance) {
+        this.alliance = alliance;
     }
 
-    public void drive(double leftX, double leftY, double rightX, double leftTrigger, boolean leftBumper, double correction) {
-        ///uncomment all lines to get the exponential scaling
-        double a;
-        double b;
-        //double trigger = Math.min(driveMult -gp1.getTrigger(GamepadKeys.Trigger.LEFT_TRIGGER), 1);
-        //AprilTag Facing Function:
-        if(leftBumper && abs(rightX) < 0.1) {
-            a = correction;
-            b = correction;
-        } else {
-            a = LinearSpeed(-rightX);
-            b = -rightX;
-        }
+    public Alliance getAlliance() {
+        return alliance;
+    }
 
-        if (leftTrigger > 0.1 /*&& Mode == 1*/) {
-            driveRobotCentric(LinearSpeed(leftX) , LinearSpeed(leftY), a);
-        } else /* leftTrigger<0.1 && Mode == 1 */{
-            driveRobotCentric(leftX, leftY, b);
-        }
-        /*
-        else{
+    /** Tell Pedro where the robot is (call once at START). */
+    public void setPose(Pose pose) {
+        follower.setPose(pose);
+        follower.update();
+        targetHive = null;   // re-pick the HIVE from the new position
+    }
 
-            driveRobotCentric(
-                variableSpeed(leftX) * triggerModifier,
-                variableSpeed(leftY) * triggerModifier,
-                variableSpeed(-rightX) * triggerModifier
-            );
+    /**
+     * The HIVE being targeted: ONE on the low side of the middle line, TWO on the high side.
+     * It switches automatically when the robot crosses the line (see FieldPositions).
+     */
+    public Hive targetHive() {
+        targetHive = FieldPositions.hiveFor(follower.pose(), targetHive);
+        return targetHive;
+    }
+
+    public Pose getPose() {
+        return follower.pose();
+    }
+
+    /** Field-centric heading reset: the robot must point straight away from the driver. */
+    public void resetHeading() {
+        follower.setHeading(Math.toRadians(FieldPositions.driverForwardDeg(alliance)));
+    }
+
+    // ===================== DRIVING =====================
+
+    /**
+     * Field-centric drive. Values are like the sticks, with natural signs:
+     *   forward: + = away from the driver   (GamepadEx.getLeftY())
+     *   strafe:  + = to the driver's right  (GamepadEx.getLeftX())
+     *   turn:    + = clockwise              (GamepadEx.getRightX())
+     * slow: scales everything by SLOW_MODE_SCALE.
+     * aim:  the robot turns the cannon to the HIVE (the turn value is ignored).
+     */
+    public void drive(double forward, double strafe, double turn, boolean slow, boolean aim) {
+        double scale = slow ? SLOW_MODE_SCALE : 1.0;
+        // Pedro wants +strafe = LEFT and +turn = COUNTER-clockwise, so those two are flipped.
+        double f = deadzone(forward) * scale;
+        double s = -deadzone(strafe) * scale;
+        double t = -deadzone(turn) * scale;
+
+        Pose pose = follower.pose();
+        DrivePowers powers = ManualDrive.fieldCentric(
+                f, s, t,
+                pose.heading(),
+                -Math.toRadians(FieldPositions.driverForwardDeg(alliance)));
+
+        if (aim) {
+            if (!wasAiming) aimPid.reset();
+            // Pedro's heading lock replaces the turn power; driving (forward/strafe) is kept.
+            powers = ManualDrive.headingLock(follower, aimPid, powers, aimTargetHeading());
+            powers = new DrivePowers(powers.forward(), powers.strafe(),
+                    Range.clip(powers.turn(), -AIM_MAX_TURN, AIM_MAX_TURN));
         }
-        */
+        wasAiming = aim;
+        aiming = aim;
+
+        follower.manual(powers);
+    }
+
+    // ===================== AIM =====================
+
+    /** Heading (radians) that points the cannon at the targeted HIVE's aim point. */
+    public double aimTargetHeading() {
+        Pose p = follower.pose();
+        Pose aim = FieldPositions.hiveAim(alliance, targetHive());
+        return Math.atan2(aim.y() - p.y(), aim.x() - p.x()) + Math.toRadians(CANNON_FACING_OFFSET_DEG);
+    }
+
+    /** How far off the aim is, in degrees (-180..180). */
+    public double aimErrorDeg() {
+        return Math.toDegrees(wrap(aimTargetHeading() - follower.pose().heading()));
+    }
+
+    public boolean isAimed() {
+        return Math.abs(aimErrorDeg()) <= AIM_TOLERANCE_DEG;
+    }
+
+    public boolean isAiming() {
+        return aiming;
+    }
+
+    // ===================== DISTANCE =====================
+
+    /** Distance from the BACK of the robot to the targeted HIVE's distance point, in inches. */
+    public double shotDistance() {
+        Pose p = follower.pose();
+        Pose d = FieldPositions.hiveDistance(alliance, targetHive());
+        return Math.hypot(d.x() - p.x(), d.y() - p.y()) - ROBOT_CENTER_TO_BACK_IN;
+    }
+
+    /** Sets the cannon's RPM and angle from the current shot distance. */
+    public void autoAdjust() {
+        cannon.AutoAdjust(shotDistance());
+    }
+
+    /** True when the cannon is at speed AND aimed. */
+    public boolean isReadyToFire() {
+        return cannon.isAtSpeed() && isAimed();
+    }
+
+    // ===================== LOOP =====================
+
+    /** Call ONCE per loop, after drive()/follow() and autoAdjust(). */
+    public void update() {
+        follower.update();
+        cannon.update();
+    }
+
+    /** Stops everything. */
+    public void stop() {
+        cannon.stop();
+        intake.Stop();
+        follower.stop();
+    }
+
+    /** Adds the robot's main numbers to telemetry (you still call telemetry.update()). */
+    public void addTelemetry(Telemetry telemetry) {
+        Pose p = follower.pose();
+        Hive hive = targetHive();
+        Pose aim = FieldPositions.hiveAim(alliance, hive);
+        Pose dist = FieldPositions.hiveDistance(alliance, hive);
+        double shot = shotDistance();
+        boolean inRange = shot >= Shooter.FIT_MIN_DIST && shot <= Shooter.FIT_MAX_DIST;
+
+        telemetry.addData("Alliance", alliance);
+        telemetry.addData("Pose", formatPose(p));
+        telemetry.addData("Target HIVE", hive);
+        telemetry.addData("HIVE aim / distance point", "(%.1f, %.1f) / (%.1f, %.1f)",
+                aim.x(), aim.y(), dist.x(), dist.y());
+        telemetry.addData("Shot distance (back of robot)", "%.1f in%s",
+                shot, inRange ? "" : "  OUTSIDE TESTED RANGE (19-74)");
+        telemetry.addData("Aim", "%s  error %.1f deg%s",
+                isAimed() ? "AIMED" : "not aimed", aimErrorDeg(), aiming ? "  (aiming)" : "");
+        telemetry.addData("Cannon", "%s  target %.0f  actual %.0f RPM",
+                cannon.isEnabled() ? "ON" : "OFF", cannon.getTargetRpm(), cannon.getRpm());
+        if (cannon.angle != null) {
+            telemetry.addData("Angle servo", "%.3f", cannon.angle.getPosition());
+        }
+        telemetry.addData("Trims", "RPM %+.0f  servo %+.3f", cannon.getRpmTrim(), cannon.getServoTrim());
+        telemetry.addData("AT SPEED", cannon.isAtSpeed() ? "YES" : "no");
+        telemetry.addData("READY TO FIRE", isReadyToFire() ? "YES - FIRE" : "no");
+        telemetry.addData("Intake", "%.0f%%   blockers %s",
+                intake.getPower() * 100, intake.isBlockerOpen() ? "OPEN" : "CLOSED");
+    }
+
+    // ===================== HELPERS =====================
+
+    private static double deadzone(double v) {
+        return Math.abs(v) < STICK_DEADZONE ? 0.0 : v;
+    }
+
+    /** Wraps an angle to -PI..PI. */
+    private static double wrap(double radians) {
+        return Math.atan2(Math.sin(radians), Math.cos(radians));
+    }
+
+    public static String formatPose(Pose p) {
+        if (p == null) return "none";
+        return String.format("x %.1f  y %.1f  heading %.1f deg", p.x(), p.y(), Math.toDegrees(p.heading()));
     }
 }
