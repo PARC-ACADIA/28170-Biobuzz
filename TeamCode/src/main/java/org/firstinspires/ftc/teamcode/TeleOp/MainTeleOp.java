@@ -10,6 +10,7 @@ import org.firstinspires.ftc.teamcode.subsystems.PoseStorage;
 import org.firstinspires.ftc.teamcode.TeleOp.subsystems.Bot;
 import org.firstinspires.ftc.teamcode.TeleOp.subsystems.FieldPositions;
 import org.firstinspires.ftc.teamcode.TeleOp.subsystems.FieldPositions.Alliance;
+import org.firstinspires.ftc.teamcode.TeleOp.subsystems.FieldPositions.Hive;
 import org.firstinspires.ftc.teamcode.TeleOp.subsystems.FieldPositions.StartSpot;
 
 /**
@@ -19,7 +20,8 @@ import org.firstinspires.ftc.teamcode.TeleOp.subsystems.FieldPositions.StartSpot
  * GAMEPAD 1 (driver)
  *   Left stick       - drive (field-centric)
  *   Right stick X    - turn
- *   Left bumper      - HOLD to auto-aim the cannon at your HIVE (you can still drive)
+ *   Left bumper      - HOLD to auto-aim the cannon at the targeted HIVE (you can still drive).
+ *                      The target switches to the other HIVE when you cross the middle line.
  *   Left trigger     - HOLD for slow mode
  *   Right trigger    - HOLD to intake
  *   Right bumper     - HOLD to open the blockers (closed when released)
@@ -39,7 +41,7 @@ import org.firstinspires.ftc.teamcode.TeleOp.subsystems.FieldPositions.StartSpot
  *
  * Positions are in FieldPositions; robot settings are in Bot, Shooter and Intake.
  */
-@TeleOp(name = "Field-Centric Cannon TeleOp", group = "Competition")
+@TeleOp(name = "Main TeleOp", group = "Competition")
 public class MainTeleOp extends LinearOpMode {
 
     private static final Alliance DEFAULT_ALLIANCE = Alliance.RED;
@@ -72,8 +74,9 @@ public class MainTeleOp extends LinearOpMode {
             if (driver.wasJustPressed(GamepadKeys.Button.B) && autoPoseAvailable) useAutoPose = !useAutoPose;
 
             Pose chosen = useAutoPose ? PoseStorage.get() : FieldPositions.startPose(alliance, startSpot);
-            Pose aim = FieldPositions.hiveAim(alliance);
-            Pose dist = FieldPositions.hiveDistance(alliance);
+            Hive firstHive = FieldPositions.hiveFor(chosen, null);
+            Pose aim = FieldPositions.hiveAim(alliance, firstHive);
+            Pose dist = FieldPositions.hiveDistance(alliance, firstHive);
 
             telemetry.addLine("=== SET UP (gamepad 1) ===");
             telemetry.addData("Alliance (D-pad L/R)", alliance);
@@ -84,6 +87,8 @@ public class MainTeleOp extends LinearOpMode {
                 telemetry.addLine("No Autonomous pose saved: using the chosen start spot.");
             }
             telemetry.addData("Robot will think it starts at", Bot.formatPose(chosen));
+            telemetry.addData("Middle line", "%s = %.1f", FieldPositions.MIDDLE_LINE_AXIS, FieldPositions.MIDDLE_LINE);
+            telemetry.addData("First target HIVE", firstHive);
             telemetry.addData("HIVE aim point", "x %.1f  y %.1f", aim.x(), aim.y());
             telemetry.addData("HIVE distance point", "x %.1f  y %.1f", dist.x(), dist.y());
             telemetry.update();

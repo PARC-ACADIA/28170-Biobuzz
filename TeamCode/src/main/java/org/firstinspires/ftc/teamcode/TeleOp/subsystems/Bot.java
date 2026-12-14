@@ -11,6 +11,7 @@ import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.TeleOp.subsystems.FieldPositions.Alliance;
+import org.firstinspires.ftc.teamcode.TeleOp.subsystems.FieldPositions.Hive;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 import java.util.List;
@@ -78,6 +79,7 @@ public class Bot {
 
     private final PIDController aimPid = new PIDController(AIM_KP, AIM_KI, AIM_KD);
     private Alliance alliance;
+    private Hive targetHive = null;   // chosen from the robot's side of the middle line
     private boolean wasAiming = false;
     private boolean aiming = false;
 
@@ -108,6 +110,16 @@ public class Bot {
     public void setPose(Pose pose) {
         follower.setPose(pose);
         follower.update();
+        targetHive = null;   // re-pick the HIVE from the new position
+    }
+
+    /**
+     * The HIVE being targeted: ONE on the low side of the middle line, TWO on the high side.
+     * It switches automatically when the robot crosses the line (see FieldPositions).
+     */
+    public Hive targetHive() {
+        targetHive = FieldPositions.hiveFor(follower.pose(), targetHive);
+        return targetHive;
     }
 
     public Pose getPose() {
@@ -157,10 +169,10 @@ public class Bot {
 
     // ===================== AIM =====================
 
-    /** Heading (radians) that points the cannon at this alliance's HIVE aim point. */
+    /** Heading (radians) that points the cannon at the targeted HIVE's aim point. */
     public double aimTargetHeading() {
         Pose p = follower.pose();
-        Pose aim = FieldPositions.hiveAim(alliance);
+        Pose aim = FieldPositions.hiveAim(alliance, targetHive());
         return Math.atan2(aim.y() - p.y(), aim.x() - p.x()) + Math.toRadians(CANNON_FACING_OFFSET_DEG);
     }
 
@@ -179,10 +191,10 @@ public class Bot {
 
     // ===================== DISTANCE =====================
 
-    /** Distance from the BACK of the robot to this alliance's HIVE distance point, in inches. */
+    /** Distance from the BACK of the robot to the targeted HIVE's distance point, in inches. */
     public double shotDistance() {
         Pose p = follower.pose();
-        Pose d = FieldPositions.hiveDistance(alliance);
+        Pose d = FieldPositions.hiveDistance(alliance, targetHive());
         return Math.hypot(d.x() - p.x(), d.y() - p.y()) - ROBOT_CENTER_TO_BACK_IN;
     }
 
@@ -214,13 +226,15 @@ public class Bot {
     /** Adds the robot's main numbers to telemetry (you still call telemetry.update()). */
     public void addTelemetry(Telemetry telemetry) {
         Pose p = follower.pose();
-        Pose aim = FieldPositions.hiveAim(alliance);
-        Pose dist = FieldPositions.hiveDistance(alliance);
+        Hive hive = targetHive();
+        Pose aim = FieldPositions.hiveAim(alliance, hive);
+        Pose dist = FieldPositions.hiveDistance(alliance, hive);
         double shot = shotDistance();
         boolean inRange = shot >= Shooter.FIT_MIN_DIST && shot <= Shooter.FIT_MAX_DIST;
 
         telemetry.addData("Alliance", alliance);
         telemetry.addData("Pose", formatPose(p));
+        telemetry.addData("Target HIVE", hive);
         telemetry.addData("HIVE aim / distance point", "(%.1f, %.1f) / (%.1f, %.1f)",
                 aim.x(), aim.y(), dist.x(), dist.y());
         telemetry.addData("Shot distance (back of robot)", "%.1f in%s",
