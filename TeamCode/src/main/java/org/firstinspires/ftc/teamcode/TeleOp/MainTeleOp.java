@@ -153,7 +153,6 @@ public class MainTeleOp extends LinearOpMode {
             bot.addTelemetry(telemetry);
             telemetry.update();
         }
-
         bot.stop();
     }
 }

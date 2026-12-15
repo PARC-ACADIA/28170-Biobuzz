@@ -22,9 +22,9 @@ public class ShooterAngle {
     // "Servo pos" on telemetry. Start with a narrow range and widen it carefully.
 
     /** Lowest safe servo position. */
-    public static double MIN_POS = 0.40;
+    public static double MIN_POS = 0.42;
     /** Highest safe servo position. */
-    public static double MAX_POS = 0.80;
+    public static double MAX_POS = 0.515;
     /** Position when the OpMode starts. */
     public static double DEFAULT_POS = 0.50;
 
