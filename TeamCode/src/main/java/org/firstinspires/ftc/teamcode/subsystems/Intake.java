@@ -29,8 +29,8 @@ public class Intake {
     // CLOSED = your old "position 2" (default, right bumper released)
     public static double RIGHT_BLOCKER_OPEN   = 0.05;
     public static double LEFT_BLOCKER_OPEN    = 0.25;
-    public static double RIGHT_BLOCKER_CLOSED = 0.15;
-    public static double LEFT_BLOCKER_CLOSED  = 0.17;//0.17
+    public static double RIGHT_BLOCKER_CLOSED = 0.20;
+    public static double LEFT_BLOCKER_CLOSED  = 0.15;//0.17
 
     // ===================== STATE =====================
 

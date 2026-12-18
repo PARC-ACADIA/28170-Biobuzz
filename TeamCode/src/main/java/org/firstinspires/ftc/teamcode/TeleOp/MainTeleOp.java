@@ -10,7 +10,7 @@ import org.firstinspires.ftc.teamcode.subsystems.PoseStorage;
 import org.firstinspires.ftc.teamcode.subsystems.Bot;
 import org.firstinspires.ftc.teamcode.subsystems.FieldPositions;
 import org.firstinspires.ftc.teamcode.subsystems.FieldPositions.Alliance;
-import org.firstinspires.ftc.teamcode.subsystems.FieldPositions.Hive;
+import org.firstinspires.ftc.teamcode.subsystems.FieldPositions.Cell;
 import org.firstinspires.ftc.teamcode.subsystems.FieldPositions.StartSpot;
 
 /**
@@ -20,14 +20,15 @@ import org.firstinspires.ftc.teamcode.subsystems.FieldPositions.StartSpot;
  * GAMEPAD 1 (driver)
  *   Left stick       - drive (field-centric)
  *   Right stick X    - turn
- *   Left bumper      - HOLD to auto-aim the cannon at the targeted HIVE (you can still drive).
- *                      The target switches to the other HIVE when you cross the middle line.
+ *   Left bumper      - HOLD to auto-aim the cannon at the nearest CELL of your HIVE (you can
+ *                      still drive). The target switches when the other CELL becomes nearer.
  *   Left trigger     - HOLD for slow mode
  *   Right trigger    - HOLD to intake
  *   Right bumper     - HOLD to open the blockers (closed when released)
  *   A                - cannon ON / OFF
  *   B                - HOLD to outtake (beats the right trigger, clears jams)
  *   X                - reset heading: point the robot straight away from you, then press
+ *   Y                - flower arm: first press lowers it, next press raises it back (toggles)
  *
  * GAMEPAD 2 (operator, fine-tuning on top of the automatic RPM / servo)
  *   D-pad up/down     - RPM trim +/-25
@@ -65,7 +66,7 @@ public class MainTeleOp extends LinearOpMode {
         boolean autoPoseAvailable = PoseStorage.hasPose();
         boolean useAutoPose = USE_AUTO_END_POSE_BY_DEFAULT && autoPoseAvailable;
 
-        while (opModeInInit()) {
+        /*while (opModeInInit()) {
             driver.readButtons();
             if (driver.wasJustPressed(GamepadKeys.Button.DPAD_LEFT))  alliance = Alliance.RED;
             if (driver.wasJustPressed(GamepadKeys.Button.DPAD_RIGHT)) alliance = Alliance.BLUE;
@@ -74,9 +75,9 @@ public class MainTeleOp extends LinearOpMode {
             if (driver.wasJustPressed(GamepadKeys.Button.B) && autoPoseAvailable) useAutoPose = !useAutoPose;
 
             Pose chosen = useAutoPose ? PoseStorage.get() : FieldPositions.startPose(alliance, startSpot);
-            Hive firstHive = FieldPositions.hiveFor(chosen, null);
-            Pose aim = FieldPositions.hiveAim(alliance, firstHive);
-            Pose dist = FieldPositions.hiveDistance(alliance, firstHive);
+            Cell firstCell = FieldPositions.cellFor(alliance, chosen, null);
+            Pose aim = FieldPositions.cellAim(alliance, firstCell);
+            Pose dist = FieldPositions.cellDistance(alliance, firstCell);
 
             telemetry.addLine("=== SET UP (gamepad 1) ===");
             telemetry.addData("Alliance (D-pad L/R)", alliance);
@@ -87,13 +88,13 @@ public class MainTeleOp extends LinearOpMode {
                 telemetry.addLine("No Autonomous pose saved: using the chosen start spot.");
             }
             telemetry.addData("Robot will think it starts at", Bot.formatPose(chosen));
-            telemetry.addData("Middle line", "%s = %.1f", FieldPositions.MIDDLE_LINE_AXIS, FieldPositions.MIDDLE_LINE);
-            telemetry.addData("First target HIVE", firstHive);
-            telemetry.addData("HIVE aim point", "x %.1f  y %.1f", aim.x(), aim.y());
-            telemetry.addData("HIVE distance point", "x %.1f  y %.1f", dist.x(), dist.y());
+            telemetry.addData("First target CELL (nearest)", firstCell);
+            telemetry.addData("CELL aim point", "x %.1f  y %.1f", aim.x(), aim.y());
+            telemetry.addData("CELL distance point", "x %.1f  y %.1f", dist.x(), dist.y());
             telemetry.update();
-        }
-
+        }*/
+        bot.flowerArm.Up();
+        waitForStart();
         if (isStopRequested()) return;
 
         // ---------- START ----------
@@ -102,6 +103,7 @@ public class MainTeleOp extends LinearOpMode {
         PoseStorage.clear(); // never reuse this pose in a later run
 
         boolean wasAtSpeed = false;
+        boolean flowerArmDown = false;   // the arm doesn't move until the first Y press
 
         while (opModeIsActive()) {
             driver.readButtons();
@@ -110,6 +112,11 @@ public class MainTeleOp extends LinearOpMode {
             // ---------- Driver: buttons ----------
             if (driver.wasJustPressed(GamepadKeys.Button.A)) bot.cannon.toggle();
             if (driver.wasJustPressed(GamepadKeys.Button.X)) bot.resetHeading();
+            if (driver.wasJustPressed(GamepadKeys.Button.Y)) {
+                flowerArmDown = !flowerArmDown;
+                if (flowerArmDown) bot.flowerArm.Down();
+                else bot.flowerArm.Up();
+            }
 
             // ---------- Driver: drive + aim ----------
             bot.drive(

@@ -1,17 +1,22 @@
 package org.firstinspires.ftc.teamcode.subsystems;
 
+import com.pedropathing.algorithm.Foresight;
+import com.pedropathing.algorithm.ForesightConfig;
 import com.pedropathing.controllers.PIDController;
 import com.pedropathing.drivetrain.DrivePowers;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.follower.ManualDrive;
 import com.pedropathing.math.Pose;
+import com.pedropathing.paths.Path;
+import com.pedropathing.paths.interpolator.Interpolator;
+import com.pedropathing.utils.Angle;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.subsystems.FieldPositions.Alliance;
-import org.firstinspires.ftc.teamcode.subsystems.FieldPositions.Hive;
+import org.firstinspires.ftc.teamcode.subsystems.FieldPositions.Cell;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 import java.util.List;
@@ -26,13 +31,14 @@ import java.util.List;
  *   bot.autoAdjust();                    // RPM + servo from distance
  *   bot.update();                        // ONCE per loop, last
  *
- *   bot.cannon  - flywheel + angle servo (Shooter)
- *   bot.intake  - intake motor + blockers (Intake)
- *   bot.follower - Pedro follower, for paths in Autonomous
+ *   bot.cannon    - flywheel + angle servo (Shooter)
+ *   bot.intake    - intake motor + blockers (Intake)
+ *   bot.flowerArm - flower arm, 2 servos (FlowerArm; skipped if not configured)
+ *   bot.follower  - Pedro follower, for paths in Autonomous
  *
  * Robot configuration: "Cannon" (motor), "Intake" (motor), "AngleServo",
- * "RightBlocker", "LeftBlocker" (servos), plus the drive motors and localizer
- * named in your Pedro Constants.
+ * "RightBlocker", "LeftBlocker", "LeftFlowerArm", "RightFlowerArm" (servos), plus the drive motors and
+ * localizer named in your Pedro Constants.
  */
 public class Bot {
 
@@ -43,6 +49,8 @@ public class Bot {
     public static final String INTAKE_MOTOR  = "Intake";
     public static final String RIGHT_BLOCKER = "RightBlocker";
     public static final String LEFT_BLOCKER  = "LeftBlocker";
+    public static final String LEFT_FLOWER_ARM  = "LeftArm";
+    public static final String RIGHT_FLOWER_ARM = "RightArm";
 
     // ===================== ROBOT SETTINGS =====================
 
@@ -76,10 +84,11 @@ public class Bot {
     public final Follower follower;
     public final Shooter cannon;
     public final Intake intake;
+    public final FlowerArm flowerArm;
 
     private final PIDController aimPid = new PIDController(AIM_KP, AIM_KI, AIM_KD);
     private Alliance alliance;
-    private Hive targetHive = null;   // chosen from the robot's side of the middle line
+    private Cell targetCell = null;   // the nearest CELL of the HIVE (re-picked every loop)
     private boolean wasAiming = false;
     private boolean aiming = false;
 
@@ -93,6 +102,7 @@ public class Bot {
         follower = Constants.create(hardwareMap);
         cannon = new Shooter(hardwareMap, CANNON_MOTOR, ANGLE_SERVO);
         intake = new Intake(hardwareMap, INTAKE_MOTOR, RIGHT_BLOCKER, LEFT_BLOCKER);
+        flowerArm = new FlowerArm(hardwareMap, LEFT_FLOWER_ARM, RIGHT_FLOWER_ARM);
         this.alliance = alliance;
     }
 
@@ -110,16 +120,16 @@ public class Bot {
     public void setPose(Pose pose) {
         follower.setPose(pose);
         follower.update();
-        targetHive = null;   // re-pick the HIVE from the new position
+        targetCell = null;   // re-pick the CELL from the new position
     }
 
     /**
-     * The HIVE being targeted: ONE on the low side of the middle line, TWO on the high side.
-     * It switches automatically when the robot crosses the line (see FieldPositions).
+     * The CELL being targeted: always the NEAREST of the HIVE's two CELLs.
+     * It switches automatically once the other CELL is clearly closer (see FieldPositions).
      */
-    public Hive targetHive() {
-        targetHive = FieldPositions.hiveFor(follower.pose(), targetHive);
-        return targetHive;
+    public Cell targetCell() {
+        targetCell = FieldPositions.cellFor(alliance, follower.pose(), targetCell);
+        return targetCell;
     }
 
     public Pose getPose() {
@@ -139,7 +149,7 @@ public class Bot {
      *   strafe:  + = to the driver's right  (GamepadEx.getLeftX())
      *   turn:    + = clockwise              (GamepadEx.getRightX())
      * slow: scales everything by SLOW_MODE_SCALE.
-     * aim:  the robot turns the cannon to the HIVE (the turn value is ignored).
+     * aim:  the robot turns the cannon to the nearest CELL (the turn value is ignored).
      */
     public void drive(double forward, double strafe, double turn, boolean slow, boolean aim) {
         double scale = slow ? SLOW_MODE_SCALE : 1.0;
@@ -169,10 +179,10 @@ public class Bot {
 
     // ===================== AIM =====================
 
-    /** Heading (radians) that points the cannon at the targeted HIVE's aim point. */
+    /** Heading (radians) that points the cannon at the targeted CELL's aim point. */
     public double aimTargetHeading() {
         Pose p = follower.pose();
-        Pose aim = FieldPositions.hiveAim(alliance, targetHive());
+        Pose aim = FieldPositions.cellAim(alliance, targetCell());
         return Math.atan2(aim.y() - p.y(), aim.x() - p.x()) + Math.toRadians(CANNON_FACING_OFFSET_DEG);
     }
 
@@ -189,12 +199,57 @@ public class Bot {
         return aiming;
     }
 
+    // ===================== AIMING HELPERS FOR PATHS =====================
+
+    /**
+     * A pose at (x, y) whose heading points the CANNON at the CELL nearest (x, y).
+     * End a path here to arrive already aimed.
+     */
+    public Pose shootingPose(double x, double y) {
+        return shootingPose(x, y, nearestCell(x, y));
+    }
+
+    /** Same, aiming at a chosen CELL. */
+    public Pose shootingPose(double x, double y, Cell cell) {
+        Pose aim = FieldPositions.cellAim(alliance, cell);
+        double heading = Math.atan2(aim.y() - y, aim.x() - x) + Math.toRadians(CANNON_FACING_OFFSET_DEG);
+        return new Pose(x, y, Angle.normalize(heading));
+    }
+
+    /** The CELL nearest the spot (x, y). */
+    public Cell nearestCell(double x, double y) {
+        return FieldPositions.cellFor(alliance, FieldPositions.point(x, y), null);
+    }
+
+    /**
+     * A path heading that keeps the CANNON pointed at a CELL for the whole path,
+     * e.g. Paths.line(a, b).heading(bot.cannonFacingCell(Cell.ONE)). Good for shooting while moving.
+     */
+    public Interpolator cannonFacingCell(Cell cell) {
+        Interpolator facing = Interpolator.facingPoint(FieldPositions.cellAim(alliance, cell));
+        double offset = Math.toRadians(CANNON_FACING_OFFSET_DEG);
+        return (curve, t) -> Angle.normalize(facing.interpolate(curve, t) + offset);
+    }
+
+    /**
+     * Returns the path with a speed limit while it runs, as a fraction of the robot's
+     * top speed (0.4 = 40%). Handy for intaking. Needs Pedro's Foresight algorithm
+     * (the Pedro 3 default); with any other algorithm the path is returned unchanged.
+     */
+    public Path limitSpeed(Path path, double fractionOfMax) {
+        if (follower.algorithm() instanceof Foresight) {
+            ForesightConfig config = ((Foresight) follower.algorithm()).config;
+            return path.with(config.maxPathSpeed.at(fractionOfMax));
+        }
+        return path;
+    }
+
     // ===================== DISTANCE =====================
 
-    /** Distance from the BACK of the robot to the targeted HIVE's distance point, in inches. */
+    /** Distance from the BACK of the robot to the targeted CELL's distance point, in inches. */
     public double shotDistance() {
         Pose p = follower.pose();
-        Pose d = FieldPositions.hiveDistance(alliance, targetHive());
+        Pose d = FieldPositions.cellDistance(alliance, targetCell());
         return Math.hypot(d.x() - p.x(), d.y() - p.y()) - ROBOT_CENTER_TO_BACK_IN;
     }
 
@@ -221,21 +276,22 @@ public class Bot {
         cannon.stop();
         intake.Stop();
         follower.stop();
+        // (the flower arm is a servo: it simply stays where it is)
     }
 
     /** Adds the robot's main numbers to telemetry (you still call telemetry.update()). */
     public void addTelemetry(Telemetry telemetry) {
         Pose p = follower.pose();
-        Hive hive = targetHive();
-        Pose aim = FieldPositions.hiveAim(alliance, hive);
-        Pose dist = FieldPositions.hiveDistance(alliance, hive);
+        Cell cell = targetCell();
+        Pose aim = FieldPositions.cellAim(alliance, cell);
+        Pose dist = FieldPositions.cellDistance(alliance, cell);
         double shot = shotDistance();
         boolean inRange = shot >= Shooter.FIT_MIN_DIST && shot <= Shooter.FIT_MAX_DIST;
 
         telemetry.addData("Alliance", alliance);
         telemetry.addData("Pose", formatPose(p));
-        telemetry.addData("Target HIVE", hive);
-        telemetry.addData("HIVE aim / distance point", "(%.1f, %.1f) / (%.1f, %.1f)",
+        telemetry.addData("Target CELL", cell);
+        telemetry.addData("CELL aim / distance point", "(%.1f, %.1f) / (%.1f, %.1f)",
                 aim.x(), aim.y(), dist.x(), dist.y());
         telemetry.addData("Shot distance (back of robot)", "%.1f in%s",
                 shot, inRange ? "" : "  OUTSIDE TESTED RANGE (19-74)");
@@ -248,9 +304,12 @@ public class Bot {
         }
         telemetry.addData("Trims", "RPM %+.0f  servo %+.3f", cannon.getRpmTrim(), cannon.getServoTrim());
         telemetry.addData("AT SPEED", cannon.isAtSpeed() ? "YES" : "no");
+        telemetry.addData("Boost count", "%d  (should go up once per shot)", cannon.getBoostCount());
         telemetry.addData("READY TO FIRE", isReadyToFire() ? "YES - FIRE" : "no");
         telemetry.addData("Intake", "%.0f%%   blockers %s",
                 intake.getPower() * 100, intake.isBlockerOpen() ? "OPEN" : "CLOSED");
+        telemetry.addData("Flower arm", !flowerArm.isConfigured() ? "not configured"
+                : (flowerArm.isUp() ? "UP" : "DOWN"));
     }
 
     // ===================== HELPERS =====================

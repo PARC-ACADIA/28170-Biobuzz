@@ -36,8 +36,18 @@ public class ServoTester extends LinearOpMode {
             else if (gp1.wasJustPressed(GamepadKeys.Button.DPAD_DOWN)){
                 position -= 0.05;
             }
+            else if (gp1.wasJustPressed(GamepadKeys.Button.DPAD_RIGHT)){
+                position += 0.01;
+            }
+            else if (gp1.wasJustPressed(GamepadKeys.Button.DPAD_LEFT)){
+                position -= 0.01;
+            }
+
+
 
             servo.setPosition(position);
+            telemetry.addLine("DPAD Up/Down: +- 0.05");
+            telemetry.addLine("DPAD Left/Right +- 0.01");
             telemetry.addData("Servo:", servo.getPosition());
 
             telemetry.update();
