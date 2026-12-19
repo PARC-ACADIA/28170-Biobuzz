@@ -111,7 +111,10 @@ public class MainTeleOp extends LinearOpMode {
 
             // ---------- Driver: buttons ----------
             if (driver.wasJustPressed(GamepadKeys.Button.A)) bot.cannon.toggle();
-            if (driver.wasJustPressed(GamepadKeys.Button.X)) bot.resetHeading();
+            if (driver.wasJustPressed(GamepadKeys.Button.X)){
+                bot.resetHeading();
+                bot.setPose(new Pose(9,87));
+            }
             if (driver.wasJustPressed(GamepadKeys.Button.Y)) {
                 flowerArmDown = !flowerArmDown;
                 if (flowerArmDown) bot.flowerArm.Down();

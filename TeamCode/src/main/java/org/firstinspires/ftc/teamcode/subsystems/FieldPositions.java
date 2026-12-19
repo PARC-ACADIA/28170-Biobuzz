@@ -21,6 +21,12 @@ public final class FieldPositions {
 
     private FieldPositions() {}
 
+    /**
+     * Inside size of the field in inches, wall to wall (as in the Pedro visualizer):
+     * six 24 in tiles = 144 in, minus the walls covering 1.25 in on each side.
+     */
+    public static final double FIELD_SIZE = 141.5;
+
     public enum Alliance { RED, BLUE }
     public enum StartSpot { CLOSE, FAR }
     /** The two CELLs of an alliance's HIVE. */
@@ -107,6 +113,20 @@ public final class FieldPositions {
      */
     public static Pose mirror(Pose red) {
         return new Pose(144.0 - red.x(), red.y(), Math.PI - red.heading());
+    }
+
+    /**
+     * Turns a RED pose half-way round the field centre to get the BLUE pose:
+     * x -> FIELD_SIZE - x, y -> FIELD_SIZE - y, heading + 180 deg. This matches a field where blue's
+     * side is red's side rotated, e.g. red (59, 9, 270) -> blue (82.5, 132.5, 90).
+     */
+    public static Pose rotate180(Pose red) {
+        return new Pose(FIELD_SIZE - red.x(), FIELD_SIZE - red.y(), red.heading() + Math.PI);
+    }
+
+    /** The pose as-is for RED, rotated half-way round the field for BLUE. */
+    public static Pose forAllianceRotated(Pose red, Alliance alliance) {
+        return alliance == Alliance.RED ? red : rotate180(red);
     }
 
     /** The pose as-is for RED, mirrored for BLUE. */
