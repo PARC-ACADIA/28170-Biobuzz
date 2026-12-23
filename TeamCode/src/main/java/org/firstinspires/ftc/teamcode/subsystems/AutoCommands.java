@@ -37,7 +37,7 @@ public final class AutoCommands {
     // =====================================================================
 
     /** shoot(): longest time (from the start of shoot) to wait for the flywheel before opening the gate anyway. */
-    public static double SPIN_UP_TIMEOUT_S = 1.5;
+    public static double SPIN_UP_TIMEOUT_S = 2.5;
     /**
      * shoot(): stop the intake for a moment after each shot while the flywheel recovers,
      * so the next ball isn't fired slow. Set false to keep the intake running the whole time.
@@ -292,7 +292,10 @@ public final class AutoCommands {
         return instant(() -> bot.cannon.setEnabled(false));
     }
 
-    /** Turns the cannon on and waits until it is at speed (or maxSeconds). */
+    /**
+     * Turns the cannon on and waits until it is at speed, or until maxSeconds have passed.
+     * Put it before the first shoot(): the cannon then stays on, so later shoot()s don't wait.
+     */
     public static AutoCommand spinUp(Bot bot, double maxSeconds) {
         return sequence(cannonOn(bot), withTimeout(waitUntil(() -> bot.cannon.isAtSpeed()), maxSeconds));
     }
@@ -323,7 +326,7 @@ public final class AutoCommands {
                 timer.reset();
                 gateOpen = false;
                 bot.intake.BlockerClose();      // gate shut while getting ready
-                bot.intake.Intake();            // 1. intake running: balls wait at the gate
+                bot.intake.intakePower(1);;            // 1. intake running: balls wait at the gate
                 bot.cannon.setEnabled(true);    // 1. flywheel spinning up
             }
 
@@ -345,8 +348,8 @@ public final class AutoCommands {
                 }
 
                 // 3. Optionally pause the intake while the flywheel recovers from the last shot.
-                if (PAUSE_INTAKE_WHILE_RECOVERING && bot.cannon.isBoosting()) bot.intake.Stop();
-                else bot.intake.Intake();
+               /* if (PAUSE_INTAKE_WHILE_RECOVERING && bot.cannon.isBoosting()) //bot.intake.Stop();
+                else bot.intake.Intake();*/
                 return false;
             }
 

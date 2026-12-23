@@ -20,7 +20,8 @@ import org.firstinspires.ftc.teamcode.subsystems.PoseStorage;
 /**
  * Two-TIP Autonomous.
  *
- *   1. START at (59, 9), heading 270 (the cannon on the back faces the HIVE). Shoot the 4 preloads.
+ *   1. START at (59, 9), heading 270 (the cannon on the back faces the HIVE). Spin up the
+ *      cannon (about 2 s), then shoot the 4 preloads. It stays spinning for the later shots.
  *   2. GARDEN: drive to the garden and sweep up its 4 balls with the intake on.
  *   3. Drive AROUND the HIVE (it sits in the middle of the field) to the shooting spot (58, 122)
  *      and shoot those 4.
@@ -67,7 +68,7 @@ public class TwoTipAuto extends LinearOpMode {
      * The robot drives along the wall facing the corner (heading 180), intake first.
      */
     private static final Pose GARDEN_START = FieldPositions.pose(36, 8, 180);
-    private static final Pose GARDEN_END   = FieldPositions.pose(12, 8, 180);
+    private static final Pose GARDEN_END   = FieldPositions.pose(10, 8, 180);
     /**
      * Before turning toward the GARDEN, the robot backs 6 in off the bottom wall: an 18 in
      * robot's corners swing out to 12.7 in from its centre while it turns.
@@ -109,7 +110,12 @@ public class TwoTipAuto extends LinearOpMode {
     private static final double PRELOAD_SHOOT_INTAKE_SECONDS = 3;
     private static final double GARDEN_SHOOT_INTAKE_SECONDS  = 3;
     private static final double FLOWER_SHOOT_INTAKE_SECONDS  = 3;
-    private static final double GATE_DELAY_SECONDS           = 0.6;
+    private static final double GATE_DELAY_SECONDS           = 0;
+    /**
+     * Before the first shot: longest time to wait for the cannon to reach speed (it takes
+     * about 2 s from stopped). The wait ends early as soon as the cannon is at speed.
+     */
+    private static final double SPIN_UP_MAX_SECONDS          = 2.5;
     private static final double SWEEP_SPEED           = 0.4;   // fraction of top speed in the GARDEN
     private static final double SETTLE_AFTER_SWEEP    = 0.3;   // s, let the last ball get pulled in
     /** Time for the ramp to come down before driving in (servo travel). */
@@ -179,8 +185,9 @@ public class TwoTipAuto extends LinearOpMode {
 
         // ---------- The Autonomous ----------
         AutoCommand routine = sequence(
-                // 1. Shoot the 4 preloads straight from the start: it is already aimed (within
-                //    about 2 deg), and turning while pressed against the wall would scrape it
+                // 1. Spin the cannon up, then shoot the 4 preloads straight from the start: it is
+                //    already aimed (within about 2 deg), and turning against the wall would scrape it
+                spinUp(bot, SPIN_UP_MAX_SECONDS),               // cannon on, wait until at speed
                 shoot(bot, PRELOAD_SHOOT_INTAKE_SECONDS, GATE_DELAY_SECONDS),
 
                 // 2. GARDEN: collect 4
@@ -189,10 +196,10 @@ public class TwoTipAuto extends LinearOpMode {
                         intakeOn(bot)),                         // blockers stay closed while intaking
                 follow(bot, sweep, 4.0),
                 waitSeconds(SETTLE_AFTER_SWEEP),
-                intakeOff(bot),
+               // intakeOff(bot),
 
                 // 3. Around the HIVE to (58, 122), shoot 4
-                follow(bot, toShoot, 5.0),
+                follow(bot, toShoot, 5.0), intakeOff(bot),
                 aim(bot, 1),
                 shoot(bot, GARDEN_SHOOT_INTAKE_SECONDS, GATE_DELAY_SECONDS),
                 flowerArmDown(bot),                             // ramp down before driving to the FLOWER

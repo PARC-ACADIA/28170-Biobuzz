@@ -35,7 +35,7 @@ public final class FieldPositions {
     // ===================== START POSITIONS =====================
     // The robot BELIEVES it is exactly here (including the heading) when the OpMode starts.
 
-    public static final Pose RED_CLOSE_START  = pose(9, 60, 0);
+    public static final Pose RED_CLOSE_START  = pose(56, 9, 270); //Old: 9,60,0
     public static final Pose RED_FAR_START    = pose(9, 108, 0);
     public static final Pose BLUE_CLOSE_START = pose(85, 132, 270);   // facing the HIVE, start
     public static final Pose BLUE_FAR_START   = pose(132, 58, 180);
@@ -43,9 +43,9 @@ public final class FieldPositions {
     // ===================== RED HIVE CELLS =====================
 
     public static final Pose RED_CELL_ONE_AIM      = point(57.0, 72.0);
-    public static final Pose RED_CELL_ONE_DISTANCE = point(57.0, 86.0);
+    public static final Pose RED_CELL_ONE_DISTANCE = point(57.0, 89.0);
     public static final Pose RED_CELL_TWO_AIM      = point(57.0, 72.0);
-    public static final Pose RED_CELL_TWO_DISTANCE = point(84.0, 72.0);
+    public static final Pose RED_CELL_TWO_DISTANCE = point(57.0, 53.0);
 
     // ===================== BLUE HIVE CELLS =====================
 
