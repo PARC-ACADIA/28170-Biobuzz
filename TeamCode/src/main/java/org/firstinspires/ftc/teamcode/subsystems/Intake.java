@@ -27,10 +27,10 @@ public class Intake {
     // Blocker positions (sides as seen from the FRONT of the robot).
     // OPEN   = your old "position 1" (right bumper held)
     // CLOSED = your old "position 2" (default, right bumper released)
-    public static double RIGHT_BLOCKER_OPEN   = 0.08;
-    public static double LEFT_BLOCKER_OPEN    = 0.28;
-    public static double RIGHT_BLOCKER_CLOSED = 0.20;
-    public static double LEFT_BLOCKER_CLOSED  = 0.15;//0.17
+    public static double RIGHT_BLOCKER_OPEN   = 0.05;//0.03
+    public static double LEFT_BLOCKER_OPEN    = 0.33;//0.33
+    public static double RIGHT_BLOCKER_CLOSED = 0.2;
+    public static double LEFT_BLOCKER_CLOSED  = 0.17;//0.17
 
     // ===================== STATE =====================
 
