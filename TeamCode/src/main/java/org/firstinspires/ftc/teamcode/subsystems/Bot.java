@@ -77,7 +77,7 @@ public class Bot {
     // ===================== DRIVING =====================
 
     public static double STICK_DEADZONE  = 0.05;
-    public static double SLOW_MODE_SCALE = 0.4;
+    public static double SLOW_MODE_SCALE = 0.3;
 
     // ===================== PARTS =====================
 

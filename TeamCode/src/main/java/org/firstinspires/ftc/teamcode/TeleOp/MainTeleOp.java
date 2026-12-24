@@ -133,9 +133,9 @@ public class MainTeleOp extends LinearOpMode {
             if (driver.isDown(GamepadKeys.Button.B)) {
                 bot.intake.Outtake();
             } else if (driver.getTrigger(GamepadKeys.Trigger.RIGHT_TRIGGER) > TRIGGER_THRESHOLD) {
-                bot.intake.Intake();
-            } else {
                 bot.intake.Stop();
+            } else {
+                bot.intake.Intake();
             }
 
             if (driver.isDown(GamepadKeys.Button.RIGHT_BUMPER)) {
