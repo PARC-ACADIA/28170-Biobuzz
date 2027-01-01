@@ -23,10 +23,11 @@ import org.firstinspires.ftc.teamcode.subsystems.FieldPositions.StartSpot;
  *   Left bumper      - HOLD to auto-aim the cannon at the nearest CELL of your HIVE (you can
  *                      still drive). The target switches when the other CELL becomes nearer.
  *   Left trigger     - HOLD for slow mode
- *   Right trigger    - HOLD to intake
+ *   Right trigger    - intake ON / OFF: press once to start, press again to stop (starts OFF)
  *   Right bumper     - HOLD to open the blockers (closed when released)
  *   A                - cannon ON / OFF
- *   B                - HOLD to outtake (beats the right trigger, clears jams)
+ *   B                - HOLD to outtake (always beats the intake; on release the intake goes
+ *                      back to whatever it was, ON or OFF)
  *   X                - reset heading: point the robot straight away from you, then press
  *   Y                - flower arm: first press lowers it, next press raises it back (toggles)
  *
@@ -51,6 +52,8 @@ public class MainTeleOp extends LinearOpMode {
     private static final boolean USE_AUTO_END_POSE_BY_DEFAULT = true;
 
     private static final double TRIGGER_THRESHOLD = 0.3;
+    /** The intake trigger must come back below this before the next press counts. */
+    private static final double TRIGGER_RELEASE   = 0.15;
     private static final double RPM_TRIM_STEP     = 25;
     private static final double SERVO_TRIM_STEP   = 0.005;
 
@@ -103,6 +106,8 @@ public class MainTeleOp extends LinearOpMode {
         PoseStorage.clear(); // never reuse this pose in a later run
 
         boolean wasAtSpeed = false;
+        boolean intakeOn = false;            // right trigger toggles this; starts OFF
+        boolean intakeTriggerDown = false;   // so one press counts once
         boolean flowerArmDown = false;   // the arm doesn't move until the first Y press
 
         while (opModeIsActive()) {
@@ -130,12 +135,22 @@ public class MainTeleOp extends LinearOpMode {
                     driver.isDown(GamepadKeys.Button.LEFT_BUMPER));                          // aim
 
             // ---------- Driver: intake + blockers ----------
+            // Right trigger: each new press switches the intake ON or OFF
+            double intakeTrigger = driver.getTrigger(GamepadKeys.Trigger.RIGHT_TRIGGER);
+            if (!intakeTriggerDown && intakeTrigger > TRIGGER_THRESHOLD) {
+                intakeTriggerDown = true;
+                intakeOn = !intakeOn;
+            } else if (intakeTriggerDown && intakeTrigger < TRIGGER_RELEASE) {
+                intakeTriggerDown = false;
+            }
+
+            // B (hold) outtakes and always wins over the intake
             if (driver.isDown(GamepadKeys.Button.B)) {
                 bot.intake.Outtake();
-            } else if (driver.getTrigger(GamepadKeys.Trigger.RIGHT_TRIGGER) > TRIGGER_THRESHOLD) {
-                bot.intake.Stop();
-            } else {
+            } else if (intakeOn) {
                 bot.intake.Intake();
+            } else {
+                bot.intake.Stop();
             }
 
             if (driver.isDown(GamepadKeys.Button.RIGHT_BUMPER)) {

@@ -21,10 +21,10 @@ import com.qualcomm.robotcore.hardware.Servo;
 public class FlowerArm {
 
     // Sides as seen from the FRONT of the robot.
-    public static double LEFT_UP     = 0.14;
-    public static double LEFT_DOWN   = 0.04;
-    public static double RIGHT_UP    = 0.06;   // mirrored: usually 1 - LEFT_UP
-    public static double RIGHT_DOWN  = 0.62;   // mirrored: usually 1 - LEFT_DOWN
+    public static double LEFT_UP     = 0.15;
+    public static double LEFT_DOWN   = 0.06;
+    public static double RIGHT_UP    = 0.04;   // mirrored: usually 1 - LEFT_UP
+    public static double RIGHT_DOWN  = 0.56;   // mirrored: usually 1 - LEFT_DOWN
 
     private final Servo left;    // null if not in the configuration
     private final Servo right;   // null if not in the configuration
