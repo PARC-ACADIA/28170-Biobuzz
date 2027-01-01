@@ -58,7 +58,7 @@ public class TwoTipAuto extends LinearOpMode {
     // =====================================================================
 
     /** Where the robot is placed at the start: back (cannon) toward the HIVE. */
-    private static final Pose START = FieldPositions.pose(59, 9, 270);
+    private static final Pose START = FieldPositions.pose(55, 9, 270);
 
     /** Shooting spot (given). The heading is worked out so the cannon faces the nearest CELL. */
     private static final double SHOOT_X = 58, SHOOT_Y = 122;
@@ -110,7 +110,7 @@ public class TwoTipAuto extends LinearOpMode {
     private static final double PRELOAD_SHOOT_INTAKE_SECONDS = 3;
     private static final double GARDEN_SHOOT_INTAKE_SECONDS  = 3;
     private static final double FLOWER_SHOOT_INTAKE_SECONDS  = 3;
-    private static final double GATE_DELAY_SECONDS           = 0;
+    private static final double GATE_DELAY_SECONDS           = 1;
     /**
      * Before the first shot: longest time to wait for the cannon to reach speed (it takes
      * about 2 s from stopped). The wait ends early as soon as the cannon is at speed.

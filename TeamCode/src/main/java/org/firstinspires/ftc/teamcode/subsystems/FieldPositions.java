@@ -45,7 +45,7 @@ public final class FieldPositions {
     public static final Pose RED_CELL_ONE_AIM      = point(57.0, 72.0);
     public static final Pose RED_CELL_ONE_DISTANCE = point(57.0, 89.0);
     public static final Pose RED_CELL_TWO_AIM      = point(57.0, 72.0);
-    public static final Pose RED_CELL_TWO_DISTANCE = point(57.0, 53.0);
+    public static final Pose RED_CELL_TWO_DISTANCE = point(57.0, 51.0);
 
     // ===================== BLUE HIVE CELLS =====================
 
