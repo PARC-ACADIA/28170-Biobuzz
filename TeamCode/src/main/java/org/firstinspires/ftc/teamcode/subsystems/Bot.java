@@ -77,7 +77,11 @@ public class Bot {
     // ===================== DRIVING =====================
 
     public static double STICK_DEADZONE  = 0.05;
-    public static double SLOW_MODE_SCALE = 0.3;
+    // Slow mode: our linear equation, speed = (END - START) * stick + START.
+    /** Slow mode speed when the stick just leaves the deadzone (enough to get the robot moving). */
+    public static double SLOW_MODE_START = 0.1;
+    /** Slow mode speed at full stick. */
+    public static double SLOW_MODE_END   = 0.4;
 
     // ===================== PARTS =====================
 
@@ -91,6 +95,7 @@ public class Bot {
     private Cell targetCell = null;   // the nearest CELL of the HIVE (re-picked every loop)
     private boolean wasAiming = false;
     private boolean aiming = false;
+    private double aimTrimIn = 0.0;   // + = aim this many inches further LEFT at the CELL
 
     public Bot(HardwareMap hardwareMap, Alliance alliance) {
         // Bulk reads make every loop faster (better flywheel and drive control).
@@ -148,15 +153,22 @@ public class Bot {
      *   forward: + = away from the driver   (GamepadEx.getLeftY())
      *   strafe:  + = to the driver's right  (GamepadEx.getLeftX())
      *   turn:    + = clockwise              (GamepadEx.getRightX())
-     * slow: scales everything by SLOW_MODE_SCALE.
+     * slow: drive and turn speed follow the linear equation, from SLOW_MODE_START to SLOW_MODE_END.
      * aim:  the robot turns the cannon to the nearest CELL (the turn value is ignored).
      */
     public void drive(double forward, double strafe, double turn, boolean slow, boolean aim) {
-        double scale = slow ? SLOW_MODE_SCALE : 1.0;
         // Pedro wants +strafe = LEFT and +turn = COUNTER-clockwise, so those two are flipped.
-        double f = deadzone(forward) * scale;
-        double s = -deadzone(strafe) * scale;
-        double t = -deadzone(turn) * scale;
+        double f = deadzone(forward);
+        double s = -deadzone(strafe);
+        double t = -deadzone(turn);
+        if (slow) {
+            // Use how far the stick is pushed in total, so the drive direction stays exact.
+            double push = Math.hypot(forward, strafe);
+            double k = push < STICK_DEADZONE ? 0.0 : slowSpeed(push) / push;
+            f = forward * k;
+            s = -strafe * k;
+            t = -Math.signum(turn) * slowSpeed(Math.abs(turn));
+        }
 
         Pose pose = follower.pose();
         DrivePowers powers = ManualDrive.fieldCentric(
@@ -179,11 +191,29 @@ public class Bot {
 
     // ===================== AIM =====================
 
-    /** Heading (radians) that points the cannon at the targeted CELL's aim point. */
+    /** Heading (radians) that points the cannon at the targeted CELL's aim point, plus the aim trim. */
     public double aimTargetHeading() {
         Pose p = follower.pose();
         Pose aim = FieldPositions.cellAim(alliance, targetCell());
-        return Math.atan2(aim.y() - p.y(), aim.x() - p.x()) + Math.toRadians(CANNON_FACING_OFFSET_DEG);
+        double dx = aim.x() - p.x();
+        double dy = aim.y() - p.y();
+        // Turns the trim from inches at the CELL into an angle, so 1 in is 1 in at any distance.
+        double trim = Math.atan2(aimTrimIn, Math.hypot(dx, dy));
+        return Math.atan2(dy, dx) + trim + Math.toRadians(CANNON_FACING_OFFSET_DEG);
+    }
+
+    /**
+     * Moves the aim sideways at the CELL, in inches. + = left, - = right, as seen looking
+     * from the robot toward the CELL. Used by auto-aim; the shot distance is not changed.
+     */
+    public void adjustAimTrim(double inches) { aimTrimIn += inches; }
+    public double getAimTrim()               { return aimTrimIn; }
+
+    /** Clears every trim: RPM, angle servo, aim and flower arm. */
+    public void clearTrims() {
+        cannon.clearTrims();
+        aimTrimIn = 0.0;
+        flowerArm.clearTrim();
     }
 
     /** How far off the aim is, in degrees (-180..180). */
@@ -303,19 +333,27 @@ public class Bot {
             telemetry.addData("Angle servo", "%.3f", cannon.angle.getPosition());
         }
         telemetry.addData("Trims", "RPM %+.0f  servo %+.3f", cannon.getRpmTrim(), cannon.getServoTrim());
+        telemetry.addData("Aim trim", aimTrimIn == 0 ? "0 in"
+                : String.format("%.0f in %s", Math.abs(aimTrimIn), aimTrimIn > 0 ? "LEFT" : "RIGHT"));
         telemetry.addData("AT SPEED", cannon.isAtSpeed() ? "YES" : "no");
         telemetry.addData("Boost count", "%d  (should go up once per shot)", cannon.getBoostCount());
         telemetry.addData("READY TO FIRE", isReadyToFire() ? "YES - FIRE" : "no");
         telemetry.addData("Intake", "%.0f%%   blockers %s",
                 intake.getPower() * 100, intake.isBlockerOpen() ? "OPEN" : "CLOSED");
         telemetry.addData("Flower arm", !flowerArm.isConfigured() ? "not configured"
-                : (flowerArm.isUp() ? "UP" : "DOWN"));
+                : String.format("%s  trim %+.1f%%", flowerArm.isUp() ? "UP" : "DOWN", flowerArm.getTrim() * 100));
     }
 
     // ===================== HELPERS =====================
 
     private static double deadzone(double v) {
         return Math.abs(v) < STICK_DEADZONE ? 0.0 : v;
+    }
+
+    /** Slow mode's linear equation. push = how far the stick is pushed, 0 to 1. */
+    private static double slowSpeed(double push) {
+        if (push < STICK_DEADZONE) return 0.0;
+        return (SLOW_MODE_END - SLOW_MODE_START) * Math.min(push, 1.0) + SLOW_MODE_START;
     }
 
     /** Wraps an angle to -PI..PI. */

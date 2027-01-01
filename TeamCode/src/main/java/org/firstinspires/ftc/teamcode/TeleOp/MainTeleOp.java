@@ -9,6 +9,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import org.firstinspires.ftc.teamcode.subsystems.PoseStorage;
 import org.firstinspires.ftc.teamcode.subsystems.Bot;
 import org.firstinspires.ftc.teamcode.subsystems.FieldPositions;
+import org.firstinspires.ftc.teamcode.subsystems.FlowerArm;
 import org.firstinspires.ftc.teamcode.subsystems.FieldPositions.Alliance;
 import org.firstinspires.ftc.teamcode.subsystems.FieldPositions.Cell;
 import org.firstinspires.ftc.teamcode.subsystems.FieldPositions.StartSpot;
@@ -32,9 +33,12 @@ import org.firstinspires.ftc.teamcode.subsystems.FieldPositions.StartSpot;
  *   Y                - flower arm: first press lowers it, next press raises it back (toggles)
  *
  * GAMEPAD 2 (operator, fine-tuning on top of the automatic RPM / servo)
- *   D-pad up/down     - RPM trim +/-25
- *   Right/left bumper - servo trim +/-0.005
- *   Y                 - clear both trims
+ *   Left/right bumper  - auto-aim trim: 1 in further LEFT / RIGHT at the CELL per press
+ *   Right/left trigger - flower arm trim: a tiny bit UP / DOWN per press (only the position
+ *                        the arm is in now)
+ *   D-pad up/down      - RPM trim +/-25
+ *   D-pad right/left   - angle servo trim +/-0.005
+ *   Y                  - clear ALL trims (aim, flower arm, RPM and angle servo)
  *
  * DURING INIT (gamepad 1)
  *   D-pad left/right - RED / BLUE alliance
@@ -52,10 +56,11 @@ public class MainTeleOp extends LinearOpMode {
     private static final boolean USE_AUTO_END_POSE_BY_DEFAULT = true;
 
     private static final double TRIGGER_THRESHOLD = 0.3;
-    /** The intake trigger must come back below this before the next press counts. */
+    /** A trigger must come back below this before its next press counts. */
     private static final double TRIGGER_RELEASE   = 0.15;
     private static final double RPM_TRIM_STEP     = 25;
     private static final double SERVO_TRIM_STEP   = 0.005;
+    private static final double AIM_TRIM_STEP_IN  = 1.0;
 
     @Override
     public void runOpMode() {
@@ -108,6 +113,8 @@ public class MainTeleOp extends LinearOpMode {
         boolean wasAtSpeed = false;
         boolean intakeOn = false;            // right trigger toggles this; starts OFF
         boolean intakeTriggerDown = false;   // so one press counts once
+        boolean rightArmTrigger = false;     // operator right trigger is held
+        boolean leftArmTrigger = false;      // operator left trigger is held
         boolean flowerArmDown = false;   // the arm doesn't move until the first Y press
 
         while (opModeIsActive()) {
@@ -162,9 +169,20 @@ public class MainTeleOp extends LinearOpMode {
             // ---------- Operator: trims ----------
             if (operator.wasJustPressed(GamepadKeys.Button.DPAD_UP))      bot.cannon.adjustRpmTrim(RPM_TRIM_STEP);
             if (operator.wasJustPressed(GamepadKeys.Button.DPAD_DOWN))    bot.cannon.adjustRpmTrim(-RPM_TRIM_STEP);
-            if (operator.wasJustPressed(GamepadKeys.Button.RIGHT_BUMPER)) bot.cannon.adjustServoTrim(SERVO_TRIM_STEP);
-            if (operator.wasJustPressed(GamepadKeys.Button.LEFT_BUMPER))  bot.cannon.adjustServoTrim(-SERVO_TRIM_STEP);
-            if (operator.wasJustPressed(GamepadKeys.Button.Y))            bot.cannon.clearTrims();
+            if (operator.wasJustPressed(GamepadKeys.Button.DPAD_RIGHT))   bot.cannon.adjustServoTrim(SERVO_TRIM_STEP);
+            if (operator.wasJustPressed(GamepadKeys.Button.DPAD_LEFT))    bot.cannon.adjustServoTrim(-SERVO_TRIM_STEP);
+            if (operator.wasJustPressed(GamepadKeys.Button.LEFT_BUMPER))  bot.adjustAimTrim(AIM_TRIM_STEP_IN);   // left
+            if (operator.wasJustPressed(GamepadKeys.Button.RIGHT_BUMPER)) bot.adjustAimTrim(-AIM_TRIM_STEP_IN);  // right
+            if (operator.wasJustPressed(GamepadKeys.Button.Y))            bot.clearTrims();
+
+            // Flower arm trim: one small nudge per trigger press
+            boolean trimUp = triggerHeld(operator.getTrigger(GamepadKeys.Trigger.RIGHT_TRIGGER), rightArmTrigger);
+            if (trimUp && !rightArmTrigger) bot.flowerArm.adjustTrim(FlowerArm.TRIM_STEP);
+            rightArmTrigger = trimUp;
+
+            boolean trimDown = triggerHeld(operator.getTrigger(GamepadKeys.Trigger.LEFT_TRIGGER), leftArmTrigger);
+            if (trimDown && !leftArmTrigger) bot.flowerArm.adjustTrim(-FlowerArm.TRIM_STEP);
+            leftArmTrigger = trimDown;
 
             // ---------- Cannon RPM + angle from distance, then run everything ----------
             bot.autoAdjust();
@@ -179,5 +197,10 @@ public class MainTeleOp extends LinearOpMode {
             telemetry.update();
         }
         bot.stop();
+    }
+
+    /** Is the trigger pressed? Once pressed, it must drop below TRIGGER_RELEASE to count as let go. */
+    private static boolean triggerHeld(double value, boolean wasHeld) {
+        return value > (wasHeld ? TRIGGER_RELEASE : TRIGGER_THRESHOLD);
     }
 }
