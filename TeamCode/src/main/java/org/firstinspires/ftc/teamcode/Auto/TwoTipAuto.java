@@ -68,7 +68,7 @@ public class TwoTipAuto extends LinearOpMode {
      * The robot drives along the wall facing the corner (heading 180), intake first.
      */
     private static final Pose GARDEN_START = FieldPositions.pose(36, 8, 180);
-    private static final Pose GARDEN_END   = FieldPositions.pose(10, 8, 180);
+    private static final Pose GARDEN_END   = FieldPositions.pose(8, 8, 180);
     /**
      * Before turning toward the GARDEN, the robot backs 6 in off the bottom wall: an 18 in
      * robot's corners swing out to 12.7 in from its centre while it turns.
@@ -92,8 +92,8 @@ public class TwoTipAuto extends LinearOpMode {
      * FLOWER_IN:    where the robot drives to, intaking (front 0.2 in from the FLOWER's tip:
      *               Pedro's small position error makes it touch). Larger y = push in further.
      */
-    private static final Pose FLOWER_FRONT = FieldPositions.pose(46.75, 122, 90);
-    private static final Pose FLOWER_IN    = FieldPositions.pose(46.75, 128.5, 90);
+    private static final Pose FLOWER_FRONT = FieldPositions.pose(46.75, 121, 90);
+    private static final Pose FLOWER_IN    = FieldPositions.pose(46.75, 128, 90);
 
     /**
      * Red LOADING ZONE: the box on the left wall (x 0-11, y 96-120). PARK only needs the robot
@@ -119,13 +119,13 @@ public class TwoTipAuto extends LinearOpMode {
     private static final double SWEEP_SPEED           = 0.4;   // fraction of top speed in the GARDEN
     private static final double SETTLE_AFTER_SWEEP    = 0.3;   // s, let the last ball get pulled in
     /** Time for the ramp to come down before driving in (servo travel). */
-    private static final double RAMP_DOWN_SECONDS     = 0.4;
+    private static final double RAMP_DOWN_SECONDS     = 1;
     /** Speed while driving into the FLOWER, as a fraction of top speed (gentle contact). */
     private static final double FLOWER_DRIVE_IN_SPEED = 0.3;
     /** Time to sit against the FLOWER, intaking, while the balls roll down the ramp. */
     private static final double FLOWER_INTAKE_SECONDS = 1.5;
     /** At this many seconds into AUTO, stop everything and go park (AUTO is 30 s). */
-    private static final double PARK_BY_SECONDS       = 26.0;
+    private static final double PARK_BY_SECONDS       = 27.0;
 
     private Alliance alliance = Alliance.RED;
 
@@ -199,7 +199,7 @@ public class TwoTipAuto extends LinearOpMode {
                // intakeOff(bot),
 
                 // 3. Around the HIVE to (58, 122), shoot 4
-                follow(bot, toShoot, 5.0), intakeOff(bot),
+                follow(bot, toShoot, 6.0), intakeOff(bot),
                 aim(bot, 1),
                 shoot(bot, GARDEN_SHOOT_INTAKE_SECONDS, GATE_DELAY_SECONDS),
                 flowerArmDown(bot),                             // ramp down before driving to the FLOWER
