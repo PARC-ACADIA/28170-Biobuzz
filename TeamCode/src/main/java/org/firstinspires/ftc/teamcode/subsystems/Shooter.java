@@ -64,7 +64,7 @@ public class Shooter {
      */
     public static final double MAX_TARGET_RPM = (MOTOR_FREE_RPM * 0.92) / GEAR_RATIO;
 
-    public static final double DEFAULT_RPM = 4000.0;   // starting flywheel RPM
+    public static final double DEFAULT_RPM = 2200.0;   // starting flywheel RPM
 
     // ===================== TUNING CONSTANTS =====================
     // Units: power (-1..1) per encoder tick/second.
@@ -72,9 +72,9 @@ public class Shooter {
     /** Power per tick/s at 12V. Ideal 6000 RPM motor: 1 / 2800 tps. Use the calibration test to measure yours. */
     public static double kV = 1.0 / 2800.0;
     /** Minimum power to overcome friction. Typical 0.02 - 0.08. */
-    public static double kS = 0.04;
+    public static double kS = 0.07;
     /** Proportional gain. 100 RPM error ~ 47 tps -> 0.047 power with kP = 0.001. */
-    public static double kP = 0.001;
+    public static double kP = 0.0025;
     /** Integral gain. Leave at 0 unless the RPM sits slightly below the target. Try 0.0005. */
     public static double kI = 0.0;
 

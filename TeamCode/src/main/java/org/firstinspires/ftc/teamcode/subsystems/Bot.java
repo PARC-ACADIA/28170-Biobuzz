@@ -60,7 +60,7 @@ public class Bot {
      * Distance from the robot's centre (Pedro tracks the centre) to its BACK edge.
      * Your test distances were measured from the back. MEASURE IT on your robot.
      */
-    public static double ROBOT_CENTER_TO_BACK_IN = 9.0;
+    public static double ROBOT_CENTER_TO_BACK_IN = 7.5;
 
     // ===================== AUTO-AIM TUNING =====================
 

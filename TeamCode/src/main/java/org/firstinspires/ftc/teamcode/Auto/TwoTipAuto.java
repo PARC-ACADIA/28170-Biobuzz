@@ -73,7 +73,7 @@ public class TwoTipAuto extends LinearOpMode {
      * Before turning toward the GARDEN, the robot backs 6 in off the bottom wall: an 18 in
      * robot's corners swing out to 12.7 in from its centre while it turns.
      */
-    private static final Pose OFF_WALL      = FieldPositions.point(59, 15);
+    private static final Pose OFF_WALL      = FieldPositions.point(55, 15);
     private static final Pose GARDEN_APPROACH = FieldPositions.point(40, 15);
 
     /**
